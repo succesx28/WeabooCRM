@@ -1,0 +1,24 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>¡Gracias por tu pedido, {{ customer_name }}!</h1>
+    <p>
+        {{ store_name }} recibió tu pedido <strong>{{ order_number }}</strong> por {{ total }}.
+        {% if pays_online %}
+            Si aún no lo pagaste, hazlo pronto: reservamos tus productos por tiempo limitado.
+        {% else %}
+            Te contactaremos para coordinar el pago.
+        {% endif %}
+    </p>
+
+    {% call mail.panel() %}
+        {% for line in lines %}
+            {{ line.quantity }} × {{ line.name }} ({{ line.variant_name }})<br>
+        {% endfor %}
+    {% endcall %}
+
+    <p>Tu código de seguimiento es <strong>{{ tracking_code }}</strong>. Guárdalo para consultar tu pedido.</p>
+
+    {{ mail.button("Ver mi pedido", tracking_url) }}
+{% endblock %}

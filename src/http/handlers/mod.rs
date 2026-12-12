@@ -1,1 +1,13 @@
+pub mod catalog;
+pub mod crm;
+pub mod current_tenant;
+pub mod dashboard;
+pub mod dashboard_widgets;
+pub mod members;
+pub mod order_tracking;
+pub mod payment_webhooks;
+pub mod sales;
+pub mod sessions;
+pub mod storefront;
+pub mod users;
 pub mod welcome;
