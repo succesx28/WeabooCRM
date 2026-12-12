@@ -1,0 +1,13 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Pago confirmado</h1>
+    <p>
+        {{ store_name }} confirmó el pago de tu pedido <strong>{{ order_number }}</strong> por {{ total }}.
+        Ya lo estamos preparando.
+    </p>
+    <p>Consulta su avance con el código de seguimiento que te enviamos al hacer el pedido.</p>
+
+    {{ mail.button("Seguir mi pedido", lookup_url) }}
+{% endblock %}

@@ -1326,7 +1326,7 @@ Pruebas: build backend, check frontend, conexión MySQL, migración de prueba y 
 - [x] Checks: `cargo fmt`, `clippy`, `types:check`, `vp check` y `build` pasan.
 - [x] `docs/architecture.md`, `docs/compatibility.md` y `docs/development.md` creados.
 - [x] CI migrado de Postgres a MySQL 8.4. `.env.example` actualizado.
-- [ ] **Bloqueante:** el puerto 3306 es MariaDB 10.4 (XAMPP) en `latin1`. `tests/database.rs` falla con emojis y la cola `database` necesita `SKIP LOCKED` (MariaDB ≥ 10.6). Decidir si se pasa al MySQL 8.4 nativo (puerto 3307). Ver `docs/compatibility.md`.
+- [x] Base de datos: el puerto 3306 era MariaDB 10.4 (XAMPP, `latin1`). Se cambió al MySQL 8.4 nativo (`127.0.0.1:3307`, `utf8mb4`, root sin clave en local). Las 3 pruebas pasan, incluida `tests/database.rs` (ñ, tildes y emojis).
 - Decisiones: sin zona horaria global en el framework (UTC + conversión a `America/Lima`); WebSockets en producción sin verificar, así que el inbox empieza con polling; tenancy propia con `tenant_id` y middleware.
 
 ## Oleada 1 — Base de aplicación y acceso
@@ -1342,6 +1342,27 @@ Pruebas: build backend, check frontend, conexión MySQL, migración de prueba y 
 
 Pruebas: autenticación, autorización, resolución de tenant, membresía, aislamiento entre dos tenants, validación y acceso denegado.
 
+### Estado Oleada 1 (2026-12-11)
+
+- [x] Migraciones: `tenants`, columnas `phone`/`is_active`/`is_platform_admin` en `users`, `memberships` (tenant + usuario + rol, único por par).
+- [x] Roles por tenant (`super_admin`, `admin`, `seller`, `delivery_operator`) y permisos definidos en código (`src/models/membership.rs`).
+- [x] Login, logout y "me" (usuario, empresa, rol y permisos compartidos en cada página Inertia). Login con límite de 5 intentos/minuto y mensajes en español.
+- [x] Resolución de tenant: extractor `Tenancy` (`src/http/tenancy.rs`). La empresa sale solo de las membresías activas del usuario; la sesión solo recuerda cuál está seleccionada. Cambio de empresa en `PUT /panel/empresa-actual`.
+- [x] Rutas protegidas (`/panel/*`), layout del panel y menú por permisos.
+- [x] Módulo Usuarios: página Inertia + API JSON (`/panel/api/members`) con búsqueda, filtro por rol y paginación sin tocar la URL. Crear miembro, cambiar rol y activar/desactivar.
+- [x] Componentes reutilizables: `Skeleton`/`TableSkeleton`/`CardSkeleton`, `EmptyState`, `ErrorState`, `Pagination`, `usePaginatedResource` (cancela respuestas obsoletas) y `useDebouncedValue`.
+- [x] 26 pruebas pasan (sesiones, tenancy, miembros, aislamiento entre tenants). Verificado que la prueba de aislamiento falla si se quita el filtro por tenant.
+- [x] Probado en el navegador contra MySQL real: login, panel, búsqueda sin recargar, sin errores de consola.
+- Pendiente: alta de empresas (registro público o creada por el administrador de plataforma) y panel de plataforma para `is_platform_admin`. **Requiere decisión de negocio.**
+
+Decisiones técnicas:
+
+- **Roles y permisos en código, no en tablas** (`roles`, `permissions`, `user_roles`, `role_permissions` del §7). Los roles del plan son fijos, y así cada permiso se verifica en compilación. Si el negocio pide roles configurables por empresa, se migra a tablas.
+- **`super_admin` es un rol dentro de la empresa**, como dice el §6. El administrador de la plataforma SaaS es otra cosa: `users.is_platform_admin`.
+- **Un usuario nuevo se crea con correo único en toda la plataforma.** No se adjunta automáticamente un usuario existente de otra empresa, para no exponer cuentas ajenas.
+- **Los endpoints JSON del panel usan la sesión web** (cookie + CSRF vía `X-XSRF-TOKEN`), no tokens.
+- **Excepción a snake_case en el frontend:** los hooks de React se llaman `useX` (camelCase) porque las reglas de hooks del linter exigen ese prefijo. Componentes en PascalCase. Variables, funciones, props y datos de la API en snake_case.
+
 ## Oleada 2 — Catálogo e inventario básico
 
 - Categorías.
@@ -1355,6 +1376,30 @@ Pruebas: autenticación, autorización, resolución de tenant, membresía, aisla
 - Vista pública del catálogo.
 
 Pruebas: CRUD, variantes, precios, stock, permisos y filtros.
+
+### Estado Oleada 2 (2026-12-11)
+
+- [x] Migraciones: `categories`, `products`, `product_variants`, `product_images`, `inventory_movements`. Todas con `tenant_id`; slugs y SKU únicos por empresa; `CHECK` de precio ≥ 0 y stock ≥ 0 en MySQL.
+- [x] Permisos nuevos `view_catalog` (super_admin, admin, seller) y `manage_catalog` (super_admin, admin). El repartidor no ve el catálogo.
+- [x] API JSON del panel: categorías (`/panel/api/categories`, `/options`), productos (listado con filtros por búsqueda, categoría y estado; crear, ver, editar), variantes, imágenes y movimientos de stock. Los registros de otra empresa responden 404.
+- [x] Stock: solo cambia mediante `InventoryMovement::record` (transacción + `SELECT … FOR UPDATE`). Nunca baja de cero y cada cambio queda en el kardex con autor y saldo. Editar una variante ignora `stock_quantity`.
+- [x] Movimientos manuales: entrada, salida y ajuste por conteo. Reserva y liberación quedan para los pedidos (Oleada 4).
+- [x] Imágenes en el disco `public` (`storage/app/public/tenants/{empresa}/products/{producto}`), validadas por contenido, hasta 4 MB y 10 por producto. La primera es la principal; al borrar la principal se promueve la siguiente.
+- [x] Páginas del panel: Productos (listado), edición de producto (datos, variantes, panel de stock con historial, imágenes) y Categorías. Todas con skeletons, estados vacío/error y filtros sin tocar la URL.
+- [x] Tienda pública por empresa en `/tienda/{slug}`: catálogo con categorías y búsqueda, y detalle `/tienda/{slug}/productos/{producto}` con selector de variante, precio final y disponibilidad. Solo muestra productos y variantes activos, fuera de categorías desactivadas.
+- [x] Seeder de demo con 3 categorías y 4 productos (uno con tallas y precio propio en XL).
+- [x] 47 pruebas pasan. Verificado que la prueba de aislamiento de productos falla si se quita el filtro por empresa.
+- [x] Probado en el navegador contra MySQL: crear categoría y producto, rechazo por stock insuficiente, salida de stock con historial en hora de Lima, subida de imagen servida desde `/storage`, tienda pública sin errores de consola.
+- Pendiente: carrito y checkout (Oleada 3).
+
+Decisiones técnicas:
+
+- **Todo producto tiene al menos una variante** ("Estándar" se crea sola). El stock vive solo en las variantes; así carrito y pedidos tratan igual a productos con y sin tallas.
+- **Precio de la variante opcional:** vacío = usa el precio base del producto. El precio final se calcula siempre en el servidor.
+- **El slug se genera al crear y no cambia al renombrar**, para no romper enlaces ya compartidos. Se translitera a ASCII ("Ñandú" → `nandu`).
+- **No hay borrado de productos ni categorías:** se desactivan. Así los pedidos futuros conservan su referencia.
+- **`quantity` del kardex lleva signo** (+ entra, − sale) y `stock_after` guarda el saldo, para auditar sin recalcular.
+- **La tienda pública se identifica por el slug de la empresa en la ruta.** Dominios o subdominios propios por empresa quedan para cuando se definan.
 
 ## Oleada 3 — Ecommerce, carrito y checkout
 
@@ -1370,6 +1415,33 @@ Pruebas: CRUD, variantes, precios, stock, permisos y filtros.
 - Código público de seguimiento de 16 dígitos.
 
 Pruebas: carrito, checkout, cálculo de importes, disponibilidad, generación/colisión del código y privacidad de consulta pública.
+
+### Estado Oleada 3 (2026-12-11)
+
+- [x] Migraciones: `customers` (mínima, única por empresa + tipo + número de documento), `carts`, `cart_items`, `orders`, `order_items` (con snapshots de nombre, variante, SKU y precio), `deliveries`.
+- [x] Carrito en servidor por tienda: la sesión guarda un token aleatorio y la tabla solo su hash SHA-256. Caduca a los 7 días sin cambios. Añadir, cambiar cantidad y quitar; el ítem de otro visitante responde 404.
+- [x] El carrito muestra siempre el precio y stock actuales y marca problemas ("Agotado", "Solo quedan N", "Ya no está disponible"); con problemas no deja continuar.
+- [x] Checkout `POST /tienda/{slug}/api/pedidos`: en una transacción bloquea la empresa (numeración) y cada variante (`FOR UPDATE`, en orden de id), recalcula precios, revalida stock y estado, y compara con el total que vio el cliente (`expected_total`); si difiere, no crea el pedido.
+- [x] Datos: boleta (DNI 8 dígitos, CE o pasaporte) o factura (RUC 11 dígitos 10/15/17/20 + razón social). Solo se piden los del comprobante elegido.
+- [x] Entrega: fecha entre mañana y +14 días en hora de Lima, horario 09–13 / 14–18 / 18–21, dirección, referencia, distrito, provincia y departamento (Lima por defecto), coordenadas por "Usar mi ubicación" o leídas de un enlace de Google Maps (solo dominios de Google). Paso de revisión antes de confirmar.
+- [x] Número de pedido por empresa `P-000001`; cliente reutilizado por documento (no se sobrescriben sus datos desde el formulario público).
+- [x] Código de seguimiento: 16 dígitos con `getrandom` (muestreo por rechazo, sin sesgo), se guarda solo su HMAC-SHA256 con `APP_KEY`, se verifica colisión y se muestra una sola vez.
+- [x] `/pedido/{codigo}` y `/pedido`: estado, pago, entrega, fecha, distrito y productos. Sin email, teléfono, documento, dirección ni montos. Código inválido, inexistente o de tienda cerrada dan la misma respuesta. Límite de 20 consultas por minuto.
+- [x] Límites: carrito 60/min, checkout 10/min.
+- [x] Portada de la tienda: banner, destacados (`featured=true`), catálogo, beneficios y pie con enlace a seguimiento. Contador del carrito en el encabezado.
+- [x] 63 pruebas pasan. Mutaciones verificadas: sin filtro de empresa al añadir al carrito y sin comparar el total, las pruebas fallan.
+- [x] Probado en el navegador contra MySQL: añadir al carrito, revisar, errores de validación del servidor, pedido P-000001 con código, página de seguimiento sin errores de consola.
+
+Decisiones técnicas y pendientes de negocio:
+
+- **Sin reserva de stock todavía.** (Resuelto en la Oleada 4.)
+- **Pedido sin pago en línea**: queda `pending_payment` y el cliente ve "te contactaremos para coordinar el pago" hasta integrar Culqi.
+- **Envío = 0, IGV desglosado = 0, descuentos = 0.** Los precios se muestran con IGV incluido. Costo de envío por zona, desglose de IGV y descuentos son decisiones de negocio pendientes.
+- **Fechas y horarios de entrega fijos en código** (mañana a +14 días, tres franjas, todos los días). Pendiente: configurarlos por empresa (días no laborables, cupos).
+- **Hora en `deliveries` como texto `HH:MM`**, suficiente para franjas.
+- **Mapa interactivo no incluido**: sin clave de Google Maps, se ofrece ubicación del navegador o enlace pegado.
+- **Portada sin WhatsApp, políticas ni términos**: requieren los datos de la empresa (`company_settings`, Oleada 7) o una decisión antes.
+- **Los pedidos aún no se ven en el panel**. (Resuelto en la Oleada 4.)
 
 ## Oleada 4 — Pedidos y Culqi
 
@@ -1387,6 +1459,30 @@ Pruebas: pago exitoso, fallido, expirado, webhook repetido, pago asincrónico, r
 
 No activar pagos reales sin credenciales y validación de extremo a extremo.
 
+### Estado Oleada 4 (2026-12-12)
+
+- [x] Migraciones: `orders.reservation_expires_at`, `order_status_history`, `payments` (`provider_payment_id` único), `payment_webhook_events` (único por proveedor + id de evento). Movimientos de inventario con referencia al pedido.
+- [x] Reserva de stock al confirmar el pedido (movimiento `reservation` con referencia `order`). La liberación devuelve solo lo que el libro de inventario dice que el pedido aún retiene (pedidos anteriores a esta oleada no inflan el stock).
+- [x] Historial de estados con autor y comentario. Transiciones del personal: pendiente → cancelado; pagado → en preparación → listo → en camino → entregado (la entrega se marca "en camino"/"entregada" a la par). Nadie marca "pagado" a mano; un pedido pagado no se cancela (necesita reembolso).
+- [x] Adaptador Culqi (`src/payments/culqi.rs`): `POST /v2/charges` con importe en céntimos calculado en el servidor, `GET /v2/charges/{id}` para confirmar. 201 = pagado, 200 = requiere autenticación 3DS (se trata como no pagado), otro = rechazado con el mensaje de Culqi, sin respuesta = "en proceso". Se guarda la respuesta sin datos de tarjeta.
+- [x] Llaves: `CULQI_PUBLIC_KEY`, `CULQI_SECRET_KEY`; las `live` solo funcionan con `CULQI_LIVE_ENABLED=true`. Sin llaves, la tienda sigue con "te contactaremos para coordinar el pago" y los pedidos no vencen.
+- [x] Pago `POST /tienda/{slug}/api/pedidos/{id}/pagos` (10/min): solo la sesión que hizo el pedido y solo tokens `tkn_`/`ype_`; rechaza pedidos pagados, vencidos o con cobro en curso. Botón "Pagar con tarjeta o Yape" con Culqi Checkout Custom en la confirmación del pedido.
+- [x] Webhook `POST /api/webhooks/culqi` (300/min): Culqi no documenta firma, así que el evento es solo un aviso; se consulta el cargo a Culqi con la llave secreta y solo eso mueve el pedido. Idempotente por id de evento y por id de cargo; compara importe y moneda; un fallo responde 503 para que Culqi reintente.
+- [x] Vencimiento: tarea programada `expire-unpaid-orders` cada minuto cancela pedidos impagos tras 30 minutos (no los que tienen cobro en curso) y libera el stock.
+- [x] Correos: "Recibimos tu pedido" (con código de seguimiento) y "Pago confirmado", encolados.
+- [x] Panel: `/panel/pedidos` (búsqueda, filtros por estado y pago, paginado, skeletons) y `/panel/pedidos/{id}` (productos, entrega, pagos, cliente, historial, cambio de estado). Permisos `view_orders` (admin y vendedor) y `manage_orders` (admin).
+- [x] 81 pruebas pasan: pago exitoso, rechazado y reintento, 3DS, sin respuesta + webhook repetido, webhook falso e importe menor, vencimiento, última unidad concurrente, pagar pedido ajeno, llaves live bloqueadas, permisos y aislamiento entre empresas. Mutaciones verificadas (sin comparar importe, sin verificar sesión del comprador): las pruebas fallan.
+- [x] Probado en el navegador: listado y detalle del panel sin errores de consola. El pago real con Culqi no se probó: faltan llaves de prueba.
+
+Pendiente de validar con credenciales / decisiones:
+
+- **Prueba de extremo a extremo con llaves `pk_test_`/`sk_test_`**: confirmar el formato del importe, las respuestas reales y el sobre del webhook antes de cualquier llave live.
+- **3DS, PagoEfectivo y cuotas** (órdenes de Culqi) no implementados.
+- **Llaves por plataforma** (una cuenta Culqi para todas las tiendas). Si cada empresa cobra con su propia cuenta, se moverán a la configuración de la empresa.
+- **Pagos fuera de línea** (transferencia, efectivo contra entrega): hoy el personal no puede marcarlos como pagados.
+- **Reembolsos**: un cobro duplicado o sobre un pedido cancelado queda anotado en el historial para revisión manual.
+- **Reserva de 30 minutos** fija en código.
+
 ## Oleada 5 — Clientes y CRM
 
 - Clientes.
@@ -1399,6 +1495,29 @@ No activar pagos reales sin credenciales y validación de extremo a extremo.
 - Dashboard CRM básico.
 
 Pruebas: duplicados, asignaciones, permisos, conversión y carga parcial de secciones.
+
+### Estado Oleada 5 (2026-12-12)
+
+- [x] Migraciones: `leads` (con datos de contacto propios hasta convertirse), `sales_opportunities`, `customer_activities` (de un prospecto, de un cliente o de ambos tras la conversión).
+- [x] Permisos: `view_crm` (vendedor, admin, super_admin) y `manage_crm` (admin, super_admin). Un vendedor solo ve y trabaja lo asignado a él; lo que registra queda a su nombre y no puede reasignarlo. Un registro ajeno responde 404. Solo se asigna a miembros activos de la empresa con acceso al CRM.
+- [x] Clientes: listado con documento parcialmente oculto, teléfono, correo, origen, vendedor, última actividad, pedidos pagados y total comprado; búsqueda y filtros por origen y vendedor. Alta manual (único por tipo y número de documento, con validación de DNI/CE/pasaporte/RUC), edición y reasignación. El documento no se edita.
+- [x] Ficha del cliente con pestañas que cargan cada una su endpoint: Datos, Prospectos y oportunidades, Pedidos y Actividades.
+- [x] Prospectos: alta (teléfono o correo obligatorio), estados nuevo/contactado/calificado/descartado, valor estimado, próximo seguimiento (filtro "seguimientos pendientes"), origen (web, WhatsApp, referido, redes, campaña, manual).
+- [x] Conversión prospecto → cliente: pide el documento; si ya existe un cliente con ese documento se vincula sin cambiar sus datos (un vendedor no puede tomar así el cliente de otro). Las actividades del prospecto pasan a la ficha del cliente; opcionalmente crea la oportunidad. No se puede convertir dos veces.
+- [x] Oportunidades: pipeline por etapas (Nuevo → Ganado/Perdido), cada columna carga por separado; cambio de etapa desde la tarjeta; `closed_at` al ganar/perder y se limpia al reabrir.
+- [x] Actividades: llamada, WhatsApp, correo, reunión, visita, nota; con autor y fecha (no futura).
+- [x] Dashboard con widgets independientes: prospectos (nuevos 7 días, seguimientos vencidos, abiertos), oportunidades (abiertas y ganadas del mes con montos) y pedidos en curso por estado; cada uno respeta lo que el usuario puede ver.
+- [x] 90 pruebas pasan. Mutaciones verificadas (sin restricción por vendedor, sin control al convertir con documento ajeno): las pruebas fallan.
+- [x] Probado en el navegador: dashboard, alta de prospecto, actividad, conversión, pestañas de la ficha, pipeline y listado de clientes sin errores de consola.
+
+Decisiones técnicas y pendientes de negocio:
+
+- **Un cliente siempre tiene documento.** Quien aún no lo da se registra como prospecto. Si se prefieren clientes sin documento, hay que cambiar la tabla.
+- **Etapas y estados fijos en código**, no configurables por empresa todavía.
+- **Los clientes de la tienda en línea quedan sin asignar**: solo un administrador los ve hasta que los asigne. ¿Asignación automática (por turnos o a un vendedor fijo)?
+- **Formulario de captura en la landing** (prospectos desde la tienda) no incluido.
+- **Oportunidad ↔ pedido** sin vincular aún: el panel no crea pedidos manuales.
+- Conversaciones de WhatsApp, comprobantes y tareas se sumarán a la ficha en sus oleadas.
 
 ## Oleada 6 — Tareas To-do
 

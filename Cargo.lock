@@ -4352,10 +4352,14 @@ dependencies = [
 name = "weabooCRM"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.4.4",
+ "hex",
+ "hmac",
  "laravel-rust",
  "mimalloc",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "thiserror",
  "tokio",
  "tracing",

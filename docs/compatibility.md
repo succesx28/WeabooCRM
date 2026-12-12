@@ -46,7 +46,7 @@ El `.env` actual apunta al 3306 (MariaDB 10.4). Consecuencias verificadas o leí
 3. MariaDB 10.4 ya no recibe soporte.
 4. Con MariaDB habría que usar `mariadb://` en lugar de `mysql://`.
 
-**Recomendación:** usar el MySQL 8.4 nativo (puerto 3307), que cumple el plan ("MySQL como motor principal") y trae `utf8mb4` por defecto. Hay que crear un usuario para la app, porque el `root` de MySQL en Ubuntu usa `auth_socket`. Ver `docs/development.md`.
+**Decisión (2026-12-11):** la app usa el MySQL 8.4 nativo (`127.0.0.1:3307`). En local, `root` entra sin clave (se cambió de `auth_socket` a `caching_sha2_password` con clave vacía). Verificado: `VERSION()` = 8.4.13, base en `utf8mb4`, todas las pruebas pasan.
 
 ## Capacidades del framework
 
@@ -89,3 +89,11 @@ Laravel for Rust **no tiene configuración global de zona horaria**. El reloj, e
 - Se guarda todo en UTC (`Timestamp`).
 - Se convierte a `America/Lima` con `in_tz` solo al mostrar o al interpretar fechas locales (por ejemplo, la fecha de entrega).
 - `APP_TIMEZONE` del plan **no tiene efecto** en el framework, así que no se agrega al `.env.example`. La zona de negocio se definirá como configuración propia de la app.
+
+### Hallazgo 5 — Mensajes en inglés y sin traducciones
+
+Laravel for Rust 0.3 **no tiene archivos de idioma**. Los mensajes de validación por defecto están en inglés ("The email field is required."). Por eso cada regla de un formulario visible lleva su mensaje en español con `.message("...")`, y los errores propios usan `invalid!(campo => "...")`. Revisarlo en cada formulario nuevo.
+
+### Hallazgo 6 — Extractores propios
+
+El framework acepta cualquier extractor de Axum. `Tenancy` implementa `FromRequestParts` reutilizando `Authenticated<User>` y `Session`, igual que los extractores del propio framework. No hay una API documentada para extractores propios, así que esto puede requerir ajustes al actualizar de versión.

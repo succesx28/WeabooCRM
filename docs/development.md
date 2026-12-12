@@ -9,18 +9,16 @@
 
 ## Base de datos local (MySQL 8.4 nativo, puerto 3307)
 
-El `root` de MySQL en Ubuntu entra por `auth_socket`, así que la app necesita su propio usuario:
+En local se usa `root` sin clave. El `root` de MySQL en Ubuntu viene con `auth_socket`, así que la primera vez hay que habilitarlo:
 
 ```shell
 sudo mysql
 ```
 
 ```sql
-CREATE USER 'weaboo'@'localhost' IDENTIFIED BY 'cambia-esta-clave';
-CREATE USER 'weaboo'@'127.0.0.1' IDENTIFIED BY 'cambia-esta-clave';
--- Permisos globales: los tests crean sus propias bases weaboocrm_1, weaboocrm_2, ...
-GRANT ALL PRIVILEGES ON *.* TO 'weaboo'@'localhost';
-GRANT ALL PRIVILEGES ON *.* TO 'weaboo'@'127.0.0.1';
+ALTER USER 'root'@'localhost' IDENTIFIED WITH caching_sha2_password BY '';
+CREATE USER IF NOT EXISTS 'root'@'127.0.0.1' IDENTIFIED WITH caching_sha2_password BY '';
+GRANT ALL PRIVILEGES ON *.* TO 'root'@'127.0.0.1' WITH GRANT OPTION;
 FLUSH PRIVILEGES;
 ```
 
@@ -28,8 +26,12 @@ En `.env`:
 
 ```ini
 DB_CONNECTION=mysql
-DATABASE_URL=mysql://weaboo:cambia-esta-clave@127.0.0.1:3307/weaboocrm
+DATABASE_URL=mysql://root@127.0.0.1:3307/weaboocrm
 ```
+
+Esto solo vale en local: ese MySQL escucha únicamente en `127.0.0.1`. En producción, usar un usuario con clave.
+
+No usar el puerto 3306 de XAMPP: es MariaDB 10.4 en `latin1` (ver `docs/compatibility.md`).
 
 Si una base de datos se creó antes en `latin1`, borrarla y dejar que `migrate` la vuelva a crear, o convertirla:
 
@@ -46,11 +48,23 @@ cp .env.example .env      # y ajustar DATABASE_URL
 npm install
 cargo run -- key:generate # si APP_KEY está vacío
 cargo run -- migrate
-cargo run -- db:seed      # opcional: usuario test@example.com / password
+cargo run -- db:seed      # empresa "Weaboo Demo" con 3 usuarios (ver abajo)
 npm run dev               # servidor Rust + worker de colas + Vite, con recarga
 ```
 
 La app queda en `http://localhost:8000`. Health check: `GET /up`.
+
+## Datos de prueba (`db:seed`)
+
+Empresa **Weaboo Demo**. Todas las cuentas usan la clave `password`:
+
+| Correo | Rol |
+| --- | --- |
+| `test@example.com` | Super administrador |
+| `admin@example.com` | Administrador |
+| `vendedor@example.com` | Vendedor |
+
+Si el puerto 8000 está ocupado, usa `cargo run -- serve --port 8091` con `APP_URL=http://localhost:8091`.
 
 ## Comandos
 
@@ -84,3 +98,7 @@ El CI (`.github/workflows/ci.yml`) corre lo mismo contra un MySQL 8.4.
 - Los tests leen `.env.testing` si existe, si no `.env`, y fuerzan cola `sync`, sesión y cache en memoria (`src/testing.rs`).
 - Los tests nunca llaman a Culqi, SUNAT ni Meta reales: se usan los fakes del cliente HTTP.
 - No hay zona horaria global: guardar en UTC y convertir a `America/Lima` al mostrar.
+
+## Archivos subidos
+
+Las imágenes de productos se guardan en `storage/app/public/` y se sirven en `/storage/...`. Esa carpeta no se versiona (tiene su propio `.gitignore`). En producción conviene un disco S3 compatible (ver `docs/filesystem` del framework).
