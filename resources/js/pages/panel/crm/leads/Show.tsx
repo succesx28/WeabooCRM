@@ -10,6 +10,7 @@ import { Field, TextField, input_class } from '@/components/ui/Field';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useJsonResource } from '@/hooks/useJsonResource';
 import { useSubmit } from '@/hooks/useSubmit';
+import { RelatedTasks } from '@/components/tasks/Tasks';
 import PanelLayout from '@/layouts/PanelLayout';
 import { document_labels, lead_status_labels, lead_status_tones, source_labels } from '@/lib/crm';
 import { format_date_time } from '@/lib/format';
@@ -48,6 +49,12 @@ export default function LeadShow({ lead_id, lead_title, can_manage }: Props) {
                 <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
                     <div className="flex flex-col gap-6">
                         <LeadForm key={lead.id} lead={lead} url={url} can_manage={can_manage} on_saved={replace} />
+                        <Card title="Tareas">
+                            <RelatedTasks
+                                related={{ type: 'lead', id: lead.id }}
+                                empty_text="No hay tareas sobre este prospecto."
+                            />
+                        </Card>
                         <Card title="Actividades">
                             <ActivityFeed url={`${url}/activities`} />
                         </Card>

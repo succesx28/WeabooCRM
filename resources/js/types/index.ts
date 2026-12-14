@@ -10,7 +10,13 @@ export type Permission =
     | 'view_orders'
     | 'manage_orders'
     | 'view_crm'
-    | 'manage_crm';
+    | 'manage_crm'
+    | 'view_tasks'
+    | 'manage_tasks'
+    | 'manage_company'
+    | 'view_reports'
+    | 'view_audit_log'
+    | 'view_deliveries';
 
 export interface TenantSummary {
     id: number;

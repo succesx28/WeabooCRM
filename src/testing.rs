@@ -19,6 +19,7 @@ pub fn configure() -> ApplicationBuilder {
             ("CULQI_PUBLIC_KEY", ""),
             ("CULQI_SECRET_KEY", ""),
             ("FEATURE_STORE", "memory"),
+            ("NUBEFACT_PRODUCTION_ENABLED", "false"),
             ("INERTIA_SSR", "false"),
             ("MAIL_MAILER", "log"),
             ("OTEL_SDK_DISABLED", "true"),
@@ -26,6 +27,8 @@ pub fn configure() -> ApplicationBuilder {
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
+            ("WHATSAPP_APP_SECRET", ""),
+            ("WHATSAPP_VERIFY_TOKEN", ""),
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()

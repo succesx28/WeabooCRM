@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -19,7 +19,23 @@ interface Props {
     store: StoreSummary;
     delivery_dates: string[];
     delivery_slots: SlotOption[];
+    shipping: ShippingRules;
     payments: PaymentSettings;
+}
+
+interface ShippingRules {
+    cost: string;
+    free_from: string | null;
+}
+
+/** The store's shipping for this subtotal, worked out in céntimos as the server does. */
+function shipping_for(subtotal: string, rules: ShippingRules): string {
+    const is_free = rules.free_from !== null && to_cents(subtotal) >= to_cents(rules.free_from);
+    return is_free ? '0.00' : (to_cents(rules.cost) / 100).toFixed(2);
+}
+
+function total_with(subtotal: string, shipping: string): string {
+    return ((to_cents(subtotal) + to_cents(shipping)) / 100).toFixed(2);
 }
 
 type ReceiptType = 'boleta' | 'factura';
@@ -57,7 +73,7 @@ const document_labels: Record<DocumentType, string> = {
     passport: 'Pasaporte',
 };
 
-export default function Checkout({ store, delivery_dates, delivery_slots, payments }: Props) {
+export default function Checkout({ store, delivery_dates, delivery_slots, shipping, payments }: Props) {
     const { data: cart, is_loading, error, reload } = useJsonResource<CartView>(cart_api(store.slug));
     const [form, set_form] = useState<CheckoutForm>(() => blank_form(delivery_dates[0] ?? ''));
     const [step, set_step] = useState<'form' | 'review'>('form');
@@ -72,7 +88,7 @@ export default function Checkout({ store, delivery_dates, delivery_slots, paymen
 
         const saved = await submit(async () => {
             const order = await request_json<PlacedOrder>('POST', `/tienda/${store.slug}/api/pedidos`, {
-                body: to_payload(form, cart.subtotal),
+                body: to_payload(form, total_with(cart.subtotal, shipping_for(cart.subtotal, shipping))),
             });
             set_placed(order);
             announce_cart({ items: [], item_count: 0, subtotal: '0.00', has_issues: false });
@@ -124,6 +140,7 @@ export default function Checkout({ store, delivery_dates, delivery_slots, paymen
                                 change={change}
                                 delivery_dates={delivery_dates}
                                 delivery_slots={delivery_slots}
+                                store_slug={store.slug}
                                 on_review={() => {
                                     set_step('review');
                                     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -141,7 +158,7 @@ export default function Checkout({ store, delivery_dates, delivery_slots, paymen
                             />
                         )}
                     </div>
-                    <OrderSummary cart={cart} />
+                    <OrderSummary cart={cart} shipping={shipping} />
                 </div>
             )}
         </StoreLayout>
@@ -246,10 +263,12 @@ interface FieldsProps {
     change: <K extends keyof CheckoutForm>(field: K, value: CheckoutForm[K]) => void;
     delivery_dates: string[];
     delivery_slots: SlotOption[];
+    store_slug: string;
     on_review: () => void;
 }
 
-function CheckoutFields({ form, errors, change, delivery_dates, delivery_slots, on_review }: FieldsProps) {
+function CheckoutFields({ form, errors, change, delivery_dates, delivery_slots, store_slug, on_review }: FieldsProps) {
+    const full_slots = useFullSlots(store_slug, form.date);
     const [locating, set_locating] = useState(false);
     const [location_error, set_location_error] = useState<string | null>(null);
     const error = (field: string) => first_error(errors, field);
@@ -377,9 +396,11 @@ function CheckoutFields({ form, errors, change, delivery_dates, delivery_slots, 
                                 key={slot.value}
                                 name="slot"
                                 checked={form.slot === slot.value}
+                                disabled={full_slots.includes(slot.value)}
                                 on_select={() => change('slot', slot.value)}
                             >
                                 {slot.start} – {slot.end}
+                                {full_slots.includes(slot.value) && ' · completo'}
                             </Choice>
                         ))}
                     </div>
@@ -499,21 +520,32 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function Choice({
     name,
     checked,
+    disabled = false,
     on_select,
     children,
 }: {
     name: string;
     checked: boolean;
+    disabled?: boolean;
     on_select: () => void;
     children: ReactNode;
 }) {
+    const look = disabled
+        ? 'cursor-not-allowed border-zinc-200 text-zinc-400 line-through'
+        : checked
+          ? 'cursor-pointer border-zinc-900 bg-zinc-900 text-white'
+          : 'cursor-pointer border-zinc-300 hover:border-zinc-500';
+
     return (
-        <label
-            className={`cursor-pointer rounded-lg border px-4 py-2 text-sm ${
-                checked ? 'border-zinc-900 bg-zinc-900 text-white' : 'border-zinc-300 hover:border-zinc-500'
-            }`}
-        >
-            <input type="radio" name={name} checked={checked} onChange={on_select} className="sr-only" />
+        <label className={`rounded-lg border px-4 py-2 text-sm ${look}`}>
+            <input
+                type="radio"
+                name={name}
+                checked={checked}
+                disabled={disabled}
+                onChange={on_select}
+                className="sr-only"
+            />
             {children}
         </label>
     );
@@ -591,7 +623,30 @@ function ReviewItem({ label, children }: { label: string; children: ReactNode })
     );
 }
 
-function OrderSummary({ cart }: { cart: CartView }) {
+/** Time windows already full on the chosen day. Unknown counts as open: the server has the last word. */
+function useFullSlots(store_slug: string, date: string): DeliverySlot[] {
+    const [full, set_full] = useState<DeliverySlot[]>([]);
+
+    useEffect(() => {
+        if (!date) return;
+        const controller = new AbortController();
+        request_json<{ value: DeliverySlot; available: boolean }[]>(
+            'GET',
+            `/tienda/${store_slug}/api/horarios-de-entrega`,
+            { params: { date }, signal: controller.signal },
+        )
+            .then((slots) => set_full(slots.filter((slot) => !slot.available).map((slot) => slot.value)))
+            .catch(() => set_full([]));
+
+        return () => controller.abort();
+    }, [store_slug, date]);
+
+    return full;
+}
+
+function OrderSummary({ cart, shipping }: { cart: CartView; shipping: ShippingRules }) {
+    const shipping_total = shipping_for(cart.subtotal, shipping);
+
     return (
         <aside className="flex h-fit flex-col gap-4 rounded-xl border border-zinc-200 p-5">
             <h2 className="text-base font-semibold">Resumen</h2>
@@ -608,12 +663,21 @@ function OrderSummary({ cart }: { cart: CartView }) {
             </ul>
             <div className="flex flex-col gap-1 border-t border-zinc-100 pt-3 text-sm">
                 <div className="flex justify-between">
-                    <span className="text-zinc-600">Envío</span>
-                    <span className="text-zinc-600">Por coordinar</span>
+                    <span className="text-zinc-600">Subtotal</span>
+                    <span className="text-zinc-600">{format_money(cart.subtotal)}</span>
                 </div>
+                <div className="flex justify-between">
+                    <span className="text-zinc-600">Envío</span>
+                    <span className="text-zinc-600">
+                        {shipping_total === '0.00' ? 'Gratis' : format_money(shipping_total)}
+                    </span>
+                </div>
+                {shipping.free_from !== null && shipping_total !== '0.00' && (
+                    <p className="text-xs text-zinc-500">Envío gratis desde {format_money(shipping.free_from)}.</p>
+                )}
                 <div className="flex justify-between text-base font-semibold">
                     <span>Total</span>
-                    <span>{format_money(cart.subtotal)}</span>
+                    <span>{format_money(total_with(cart.subtotal, shipping_total))}</span>
                 </div>
             </div>
         </aside>

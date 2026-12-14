@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 
+import { request_json } from '@/lib/http';
 import { role_labels } from '@/lib/labels';
 import type { Permission, SharedProps } from '@/types';
 
@@ -8,7 +9,12 @@ interface MenuItem {
     label: string;
     href: string;
     permission: Permission;
+    /** Shows how many conversations wait to be read. */
+    counts_unread?: boolean;
 }
+
+const UNREAD_URL = '/panel/api/conversations/unread';
+const UNREAD_REFRESH_MS = 30_000;
 
 interface MenuSection {
     title?: string;
@@ -17,13 +23,20 @@ interface MenuSection {
 
 const menu: MenuSection[] = [
     { items: [{ label: 'Dashboard', href: '/panel', permission: 'view_dashboard' }] },
-    { title: 'Ventas', items: [{ label: 'Pedidos', href: '/panel/pedidos', permission: 'view_orders' }] },
+    {
+        title: 'Ventas',
+        items: [
+            { label: 'Pedidos', href: '/panel/pedidos', permission: 'view_orders' },
+            { label: 'Entregas', href: '/panel/entregas', permission: 'view_deliveries' },
+        ],
+    },
     {
         title: 'CRM',
         items: [
             { label: 'Clientes', href: '/panel/clientes', permission: 'view_crm' },
             { label: 'Prospectos', href: '/panel/prospectos', permission: 'view_crm' },
             { label: 'Oportunidades', href: '/panel/oportunidades', permission: 'view_crm' },
+            { label: 'WhatsApp', href: '/panel/whatsapp', permission: 'view_crm', counts_unread: true },
         ],
     },
     {
@@ -33,7 +46,22 @@ const menu: MenuSection[] = [
             { label: 'Categorías', href: '/panel/catalogo/categorias', permission: 'view_catalog' },
         ],
     },
-    { title: 'Organización', items: [{ label: 'Usuarios', href: '/panel/usuarios', permission: 'view_users' }] },
+    {
+        title: 'Organización',
+        items: [
+            { label: 'Tareas', href: '/panel/tareas', permission: 'view_tasks' },
+            { label: 'Usuarios', href: '/panel/usuarios', permission: 'view_users' },
+            { label: 'Empresa y documentos', href: '/panel/empresa', permission: 'manage_company' },
+            { label: 'WhatsApp Business', href: '/panel/configuracion/whatsapp', permission: 'manage_company' },
+        ],
+    },
+    {
+        title: 'Reportes',
+        items: [
+            { label: 'Ventas', href: '/panel/reportes', permission: 'view_reports' },
+            { label: 'Auditoría', href: '/panel/auditoria', permission: 'view_audit_log' },
+        ],
+    },
 ];
 
 interface PanelLayoutProps {
@@ -51,13 +79,14 @@ export default function PanelLayout({ title, actions, children }: PanelLayoutPro
             items: section.items.filter((item) => permissions.includes(item.permission)),
         }))
         .filter((section) => section.items.length > 0);
+    const unread = useUnreadConversations(permissions.includes('view_crm'));
 
     return (
         <>
             <Head title={title} />
 
             <div className="flex min-h-screen bg-zinc-50 text-zinc-900">
-                <aside className="hidden w-64 shrink-0 flex-col border-r border-zinc-200 bg-white md:flex">
+                <aside className="hidden w-64 shrink-0 flex-col border-r border-zinc-200 bg-white md:flex print:hidden">
                     <div className="border-b border-zinc-200 px-5 py-4">
                         <p className="text-sm font-semibold tracking-tight">{name}</p>
                         <TenantSwitcher />
@@ -72,7 +101,7 @@ export default function PanelLayout({ title, actions, children }: PanelLayoutPro
                                     </p>
                                 )}
                                 {section.items.map((item) => (
-                                    <MenuLink key={item.href} item={item} />
+                                    <MenuLink key={item.href} item={item} badge={item.counts_unread ? unread : 0} />
                                 ))}
                             </div>
                         ))}
@@ -95,7 +124,7 @@ export default function PanelLayout({ title, actions, children }: PanelLayoutPro
                 </aside>
 
                 <div className="flex min-w-0 flex-1 flex-col">
-                    <header className="flex items-center justify-between gap-4 border-b border-zinc-200 bg-white px-6 py-4">
+                    <header className="flex items-center justify-between gap-4 border-b border-zinc-200 bg-white px-6 py-4 print:hidden">
                         <h1 className="text-lg font-semibold tracking-tight">{title}</h1>
                         {actions}
                     </header>
@@ -106,20 +135,53 @@ export default function PanelLayout({ title, actions, children }: PanelLayoutPro
     );
 }
 
-function MenuLink({ item }: { item: MenuItem }) {
+/** Conversations with unread messages, checked now and then while the tab is visible. */
+function useUnreadConversations(is_enabled: boolean): number {
+    const [count, set_count] = useState(0);
+
+    useEffect(() => {
+        if (!is_enabled) return;
+        const controller = new AbortController();
+        const check = () => {
+            if (document.visibilityState !== 'visible') return;
+            request_json<{ conversations: number }>('GET', UNREAD_URL, { signal: controller.signal })
+                .then((result) => set_count(result.conversations))
+                .catch(() => undefined);
+        };
+
+        check();
+        const timer = window.setInterval(check, UNREAD_REFRESH_MS);
+        return () => {
+            window.clearInterval(timer);
+            controller.abort();
+        };
+    }, [is_enabled]);
+
+    return count;
+}
+
+function MenuLink({ item, badge }: { item: MenuItem; badge: number }) {
     const { url } = usePage();
     const is_active = url === item.href || (item.href !== '/panel' && url.startsWith(item.href));
 
     return (
         <Link
             href={item.href}
-            className={`rounded-md px-2 py-1.5 text-sm ${
+            className={`flex items-center justify-between rounded-md px-2 py-1.5 text-sm ${
                 is_active
                     ? 'bg-zinc-100 font-medium text-zinc-900'
                     : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900'
             }`}
         >
             {item.label}
+            {badge > 0 && (
+                <span
+                    className="rounded-full bg-emerald-600 px-1.5 text-xs font-medium text-white tabular-nums"
+                    aria-label={`${badge} conversaciones sin leer`}
+                >
+                    {badge}
+                </span>
+            )}
         </Link>
     );
 }

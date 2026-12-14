@@ -30,6 +30,18 @@ pub enum Permission {
     ViewCrm,
     /// See every lead, customer and opportunity of the tenant, and assign them.
     ManageCrm,
+    /// Use the to-do board. Alone, only the tasks you created or were given.
+    ViewTasks,
+    /// See every task of the tenant, and give tasks to anyone.
+    ManageTasks,
+    /// Edit the store's tax identity and document series.
+    ManageCompany,
+    /// Read the sales, orders and customers reports.
+    ViewReports,
+    /// Read the audit trail of sensitive actions.
+    ViewAuditLog,
+    /// Work the delivery route. Alone, only the deliveries given to you; `ManageOrders` sees and assigns all.
+    ViewDeliveries,
 }
 
 impl Role {
@@ -48,6 +60,12 @@ impl Role {
                 ManageOrders,
                 ViewCrm,
                 ManageCrm,
+                ViewTasks,
+                ManageTasks,
+                ManageCompany,
+                ViewReports,
+                ViewAuditLog,
+                ViewDeliveries,
             ],
             Role::Admin => &[
                 ViewDashboard,
@@ -59,9 +77,15 @@ impl Role {
                 ManageOrders,
                 ViewCrm,
                 ManageCrm,
+                ViewTasks,
+                ManageTasks,
+                ManageCompany,
+                ViewReports,
+                ViewAuditLog,
+                ViewDeliveries,
             ],
-            Role::Seller => &[ViewDashboard, ViewCatalog, ViewOrders, ViewCrm],
-            Role::DeliveryOperator => &[ViewDashboard],
+            Role::Seller => &[ViewDashboard, ViewCatalog, ViewOrders, ViewCrm, ViewTasks],
+            Role::DeliveryOperator => &[ViewDashboard, ViewTasks, ViewDeliveries],
         }
     }
 

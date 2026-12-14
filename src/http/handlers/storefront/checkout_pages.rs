@@ -1,19 +1,18 @@
 use laravel::inertia::{self, Page, props};
-use laravel::prelude::*;
-use laravel::time::ToSpan;
 use laravel::time::civil::Date;
 use serde::Serialize;
 
 use super::ensure_open;
 use super::orders::DeliverySlot;
-use crate::models::{RESERVATION_MINUTES, Tenant};
+use crate::models::{DeliveryRules, RESERVATION_MINUTES, Tenant};
 use crate::payments::culqi;
 
-/// Days a customer may pick for delivery, in Lima time: from tomorrow, for two weeks.
-pub fn delivery_dates() -> laravel::Result<Vec<Date>> {
-    let today = laravel::now().in_tz("America/Lima")?.date();
+/// Days a customer may pick for delivery under the store's rules, counted from today in Lima.
+pub async fn delivery_dates(tenant: &Tenant) -> laravel::Result<(DeliveryRules, Vec<Date>)> {
+    let rules = DeliveryRules::of(tenant.id).await?;
+    let dates = rules.dates(laravel::now().in_tz("America/Lima")?.date());
 
-    Ok((1..=14).map(|days| today.plus(days.days())).collect())
+    Ok((rules, dates))
 }
 
 #[derive(Serialize)]
@@ -23,10 +22,8 @@ pub struct SlotOption {
     end: &'static str,
 }
 
-pub async fn show(tenant: Tenant) -> laravel::Result<Page> {
-    ensure_open(&tenant)?;
-
-    let slots: Vec<SlotOption> = DeliverySlot::ALL
+pub fn slot_options() -> Vec<SlotOption> {
+    DeliverySlot::ALL
         .into_iter()
         .map(|slot| {
             let (start, end) = slot.window();
@@ -36,14 +33,23 @@ pub async fn show(tenant: Tenant) -> laravel::Result<Page> {
                 end,
             }
         })
-        .collect();
+        .collect()
+}
+
+pub async fn show(tenant: Tenant) -> laravel::Result<Page> {
+    ensure_open(&tenant)?;
+    let (rules, dates) = delivery_dates(&tenant).await?;
 
     Ok(inertia::render(
         "store/Checkout",
         props! {
-            store => props! { name => tenant.name, slug => tenant.slug },
-            delivery_dates => delivery_dates()?,
-            delivery_slots => slots,
+            store => super::store_summary(&tenant).await?,
+            delivery_dates => dates,
+            shipping => props! {
+                cost => rules.shipping_cost,
+                free_from => rules.free_shipping_from,
+            },
+            delivery_slots => slot_options(),
             payments => props! {
                 public_key => culqi::public_key(),
                 reservation_minutes => RESERVATION_MINUTES,

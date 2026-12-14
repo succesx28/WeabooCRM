@@ -16,7 +16,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::http::tenancy::Tenancy;
-use crate::models::{Membership, Permission, Role, User};
+use crate::models::{AuditAction, AuditEntity, Membership, Permission, Role, User};
 
 /// The user a seller is limited to, or `None` when they see the whole tenant.
 pub fn restricted_to(tenancy: &Tenancy) -> Option<u64> {
@@ -90,9 +90,14 @@ impl From<&User> for UserSummary {
 
 /// Active members of the tenant whose role works the CRM.
 pub async fn assignable_members(tenant_id: u64) -> laravel::Result<Vec<UserSummary>> {
+    members_with(tenant_id, Permission::ViewCrm).await
+}
+
+/// Active members of the tenant whose role grants `permission`.
+pub async fn members_with(tenant_id: u64, permission: Permission) -> laravel::Result<Vec<UserSummary>> {
     let crm_roles: Vec<Role> = [Role::SuperAdmin, Role::Admin, Role::Seller, Role::DeliveryOperator]
         .into_iter()
-        .filter(|role| role.grants(Permission::ViewCrm))
+        .filter(|role| role.grants(permission))
         .collect();
 
     let memberships = Membership::query()
@@ -116,4 +121,24 @@ pub async fn assignable_members(tenant_id: u64) -> laravel::Result<Vec<UserSumma
 /// Trims an optional text field, treating blank as absent.
 pub fn clean(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|value| !value.is_empty())
+}
+
+/// Puts a change of owner on the audit trail; saving the same owner again is not one.
+pub async fn audit_reassignment(
+    tenancy: &Tenancy,
+    entity: (AuditEntity, u64),
+    from: Option<u64>,
+    to: Option<u64>,
+) -> laravel::Result<()> {
+    if from == to {
+        return Ok(());
+    }
+
+    tenancy
+        .audit(
+            AuditAction::Reassigned,
+            entity,
+            serde_json::json!({ "from": from, "to": to }),
+        )
+        .await
 }

@@ -4352,6 +4352,8 @@ dependencies = [
 name = "weabooCRM"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "form_urlencoded",
  "getrandom 0.4.4",
  "hex",
  "hmac",

@@ -7,9 +7,11 @@ use laravel::time::civil::Date;
 use laravel::validation::{Sometimes, invalid};
 use serde::Serialize;
 
-use super::{UserSummary, assignee_for_new, clean, ensure_can_reassign, ensure_visible, restricted_to};
+use super::{
+    UserSummary, assignee_for_new, audit_reassignment, clean, ensure_can_reassign, ensure_visible, restricted_to,
+};
 use crate::http::tenancy::Tenancy;
-use crate::models::{Customer, Opportunity, OpportunityStage, Permission};
+use crate::models::{AuditEntity, Customer, Opportunity, OpportunityStage, Permission};
 
 #[laravel::query]
 pub struct OpportunityFilters {
@@ -183,6 +185,7 @@ pub async fn update(
     Valid(input): Valid<OpportunityChanges>,
 ) -> laravel::Result<Json<OpportunityResource>> {
     ensure_visible(&tenancy, opportunity.tenant_id, opportunity.assigned_user_id)?;
+    let previous_owner = opportunity.assigned_user_id;
 
     if let Some(assigned_user_id) = input.assigned_user_id.present() {
         ensure_can_reassign(&tenancy, *assigned_user_id).await?;
@@ -217,6 +220,13 @@ pub async fn update(
         assigned_user_id: opportunity.assigned_user_id,
         closed_at: opportunity.closed_at,
     })
+    .await?;
+    audit_reassignment(
+        &tenancy,
+        (AuditEntity::Opportunity, opportunity.id),
+        previous_owner,
+        opportunity.assigned_user_id,
+    )
     .await?;
 
     Ok(Json(load(opportunity.id).await?.into()))

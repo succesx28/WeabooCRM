@@ -6,9 +6,10 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::validation::{Sometimes, invalid};
 use serde::Serialize;
+use serde_json::json;
 
 use crate::http::tenancy::Tenancy;
-use crate::models::{Membership, Permission, Role, User};
+use crate::models::{AuditAction, AuditEntity, Membership, Permission, Role, User};
 
 #[laravel::query]
 pub struct MemberFilters {
@@ -144,6 +145,13 @@ pub async fn store(
         Ok(membership)
     })
     .await?;
+    tenancy
+        .audit(
+            AuditAction::MemberCreated,
+            (AuditEntity::Membership, membership.id),
+            json!({ "email": input.email, "role": input.role }),
+        )
+        .await?;
 
     Ok((StatusCode::CREATED, Json(load(membership.id).await?.into())))
 }
@@ -166,12 +174,33 @@ pub async fn update(
         invalid!(role => "No puedes cambiar tu propio rol ni desactivarte.");
     }
 
-    if let Some(role) = input.role.present() {
-        update!(membership { role: *role }).await?;
+    let entity = (AuditEntity::Membership, membership.id);
+
+    if let Some(&role) = input.role.present()
+        && role != membership.role
+    {
+        let from = membership.role;
+        update!(membership { role }).await?;
+        tenancy
+            .audit(
+                AuditAction::MemberRoleChanged,
+                entity,
+                json!({ "from": from, "to": role }),
+            )
+            .await?;
     }
 
-    if let Some(is_active) = input.is_active.present() {
-        update!(membership { is_active: *is_active }).await?;
+    if let Some(&is_active) = input.is_active.present()
+        && is_active != membership.is_active
+    {
+        update!(membership { is_active }).await?;
+        tenancy
+            .audit(
+                AuditAction::MemberActivationChanged,
+                entity,
+                json!({ "is_active": is_active }),
+            )
+            .await?;
     }
 
     Ok(Json(load(membership.id).await?.into()))

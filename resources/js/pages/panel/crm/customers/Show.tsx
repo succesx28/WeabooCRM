@@ -4,6 +4,7 @@ import { type FormEvent, type ReactNode, useState } from 'react';
 import { ActivityFeed } from '@/components/crm/ActivityFeed';
 import { AssigneeSelect, assignee_value } from '@/components/crm/AssigneeSelect';
 import { NewOpportunityForm, OpportunityList } from '@/components/crm/Opportunities';
+import { RelatedTasks } from '@/components/tasks/Tasks';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -19,7 +20,9 @@ import { document_labels, lead_status_labels, lead_status_tones, source_labels }
 import { format_date_time, format_money } from '@/lib/format';
 import { first_error, form_text, request_json } from '@/lib/http';
 import { order_status_labels, order_status_tones, payment_status_labels, payment_status_tones } from '@/lib/labels';
+import { conversation_status_labels, conversation_status_tones, format_message_time, format_wa_id } from '@/lib/inbox';
 import type { CustomerDetail, Lead } from '@/types/crm';
+import type { Conversation } from '@/types/inbox';
 import type { OrderStatus, PaymentStatus } from '@/types/store';
 
 interface Props {
@@ -29,7 +32,7 @@ interface Props {
     can_view_orders: boolean;
 }
 
-type Tab = 'data' | 'pipeline' | 'orders' | 'activities';
+type Tab = 'data' | 'pipeline' | 'orders' | 'whatsapp' | 'tasks' | 'activities';
 
 export default function CustomerShow({ customer_id, customer_name, can_manage, can_view_orders }: Props) {
     const [tab, set_tab] = useState<Tab>('data');
@@ -38,6 +41,8 @@ export default function CustomerShow({ customer_id, customer_name, can_manage, c
         ['data', 'Datos'],
         ['pipeline', 'Prospectos y oportunidades'],
         ...(can_view_orders ? ([['orders', 'Pedidos']] as [Tab, string][]) : []),
+        ['whatsapp', 'WhatsApp'],
+        ['tasks', 'Tareas'],
         ['activities', 'Actividades'],
     ];
 
@@ -76,6 +81,8 @@ export default function CustomerShow({ customer_id, customer_name, can_manage, c
             {tab === 'data' && <CustomerData url={base_url} can_manage={can_manage} />}
             {tab === 'pipeline' && <CustomerPipeline customer_id={customer_id} />}
             {tab === 'orders' && <CustomerOrders url={`${base_url}/orders`} />}
+            {tab === 'whatsapp' && <CustomerConversations customer_id={customer_id} />}
+            {tab === 'tasks' && <CustomerTasks customer_id={customer_id} />}
             {tab === 'activities' && (
                 <Card>
                     <ActivityFeed url={`${base_url}/activities`} />
@@ -353,5 +360,76 @@ function CustomerOrders({ url }: { url: string }) {
                 <Pagination page={page} is_loading={is_loading} on_change={set_page_number} />
             )}
         </section>
+    );
+}
+
+function CustomerConversations({ customer_id }: { customer_id: number }) {
+    const [page_number, set_page_number] = useState(1);
+    const { page, is_loading, error, reload } = usePaginatedResource<Conversation>('/panel/api/conversations', {
+        customer_id,
+        page: page_number,
+        per_page: 10,
+    });
+
+    if (error) return <ErrorState message={error} on_retry={reload} />;
+
+    return (
+        <section className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
+            {!page ? (
+                <div aria-busy="true" aria-label="Cargando" className="flex flex-col gap-3 p-5">
+                    {Array.from({ length: 2 }, (_, index) => (
+                        <Skeleton key={index} className="h-12 w-full" />
+                    ))}
+                </div>
+            ) : page.data.length === 0 ? (
+                <EmptyState
+                    title="Sin conversaciones"
+                    description="Las conversaciones de WhatsApp vinculadas a este cliente aparecerán aquí."
+                />
+            ) : (
+                <ul className={`divide-y divide-zinc-100 text-sm ${is_loading ? 'opacity-60' : ''}`}>
+                    {page.data.map((conversation) => (
+                        <li
+                            key={conversation.id}
+                            className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
+                        >
+                            <span className="min-w-0 flex-1">
+                                <Link
+                                    href={`/panel/whatsapp?conversation=${conversation.id}`}
+                                    className="font-medium hover:underline"
+                                >
+                                    {format_wa_id(conversation.contact_wa_id)}
+                                </Link>
+                                <span className="block truncate text-zinc-600">
+                                    {conversation.last_message_preview ?? 'Sin mensajes'}
+                                </span>
+                            </span>
+                            <span className="flex items-center gap-2 text-xs text-zinc-500">
+                                {conversation.last_message_at && format_message_time(conversation.last_message_at)}
+                                <span>{conversation.assignee?.name ?? 'Sin asignar'}</span>
+                                <Badge
+                                    label={conversation_status_labels[conversation.status]}
+                                    tone={conversation_status_tones[conversation.status]}
+                                />
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {page && page.last_page > 1 && (
+                <Pagination page={page} is_loading={is_loading} on_change={set_page_number} />
+            )}
+        </section>
+    );
+}
+
+function CustomerTasks({ customer_id }: { customer_id: number }) {
+    return (
+        <Card title="Tareas sobre este cliente">
+            <RelatedTasks
+                related={{ type: 'customer', id: customer_id }}
+                empty_text="No hay tareas sobre este cliente."
+            />
+        </Card>
     );
 }

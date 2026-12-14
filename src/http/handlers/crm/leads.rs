@@ -7,9 +7,11 @@ use laravel::time::civil::Date;
 use laravel::validation::{Sometimes, invalid};
 use serde::Serialize;
 
-use super::{UserSummary, assignee_for_new, clean, ensure_can_reassign, ensure_visible, restricted_to};
+use super::{
+    UserSummary, assignee_for_new, audit_reassignment, clean, ensure_can_reassign, ensure_visible, restricted_to,
+};
 use crate::http::tenancy::Tenancy;
-use crate::models::{ContactSource, DocumentType, Lead, LeadStatus, Permission};
+use crate::models::{AuditEntity, ContactSource, DocumentType, Lead, LeadStatus, Permission};
 
 #[laravel::query]
 pub struct LeadFilters {
@@ -239,6 +241,7 @@ pub async fn update(
     Valid(input): Valid<LeadChanges>,
 ) -> laravel::Result<Json<LeadResource>> {
     ensure_visible(&tenancy, lead.tenant_id, lead.assigned_user_id)?;
+    let previous_owner = lead.assigned_user_id;
 
     if lead.status == LeadStatus::Converted
         && (input.status.present().is_some() || input.contact_name.present().is_some())
@@ -297,6 +300,13 @@ pub async fn update(
         next_follow_up_on: lead.next_follow_up_on,
         assigned_user_id: lead.assigned_user_id,
     })
+    .await?;
+    audit_reassignment(
+        &tenancy,
+        (AuditEntity::Lead, lead.id),
+        previous_owner,
+        lead.assigned_user_id,
+    )
     .await?;
 
     Ok(Json(load(lead.id).await?.into()))

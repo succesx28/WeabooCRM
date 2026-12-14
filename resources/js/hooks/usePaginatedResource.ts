@@ -12,11 +12,16 @@ interface PaginatedResource<T> {
     reload: () => void;
 }
 
+interface Options {
+    /** Refetches the same page quietly this often (ms) while the tab is visible, for live listings. */
+    refresh_ms?: number;
+}
+
 /**
  * Loads one page of a JSON listing. Filters live in component state, never in the browser URL,
  * and a newer request aborts the previous one so a slow response can't overwrite fresh results.
  */
-export function usePaginatedResource<T>(url: string, filters: Filters): PaginatedResource<T> {
+export function usePaginatedResource<T>(url: string, filters: Filters, options: Options = {}): PaginatedResource<T> {
     const [page, set_page] = useState<Paginated<T> | null>(null);
     const [is_loading, set_is_loading] = useState(true);
     const [error, set_error] = useState<string | null>(null);
@@ -47,6 +52,33 @@ export function usePaginatedResource<T>(url: string, filters: Filters): Paginate
 
         return () => controller.abort();
     }, [url, filters_key, reload_count]);
+
+    const { refresh_ms } = options;
+    const is_loading_ref = useRef(is_loading);
+    is_loading_ref.current = is_loading;
+    useEffect(() => {
+        if (!refresh_ms) return;
+
+        let controller: AbortController | null = null;
+        const timer = window.setInterval(() => {
+            if (document.visibilityState !== 'visible' || is_loading_ref.current) return;
+            // A quiet refresh: no skeleton, and a failure keeps the page already shown.
+            controller?.abort();
+            controller = new AbortController();
+            request_json<Paginated<T>>('GET', url, {
+                params: JSON.parse(filters_key) as Filters,
+                signal: controller.signal,
+            })
+                .then((result) => set_page(result))
+                .catch(() => undefined);
+        }, refresh_ms);
+
+        // New filters drop a refresh still on its way, so it can't overwrite their results.
+        return () => {
+            window.clearInterval(timer);
+            controller?.abort();
+        };
+    }, [url, filters_key, refresh_ms, reload_count]);
 
     const reload = useCallback(() => set_reload_count((count) => count + 1), []);
 

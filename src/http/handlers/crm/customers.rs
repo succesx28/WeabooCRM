@@ -6,9 +6,11 @@ use laravel::time::Timestamp;
 use laravel::validation::{Sometimes, invalid};
 use serde::Serialize;
 
-use super::{UserSummary, assignee_for_new, clean, ensure_can_reassign, ensure_visible, restricted_to};
+use super::{
+    UserSummary, assignee_for_new, audit_reassignment, clean, ensure_can_reassign, ensure_visible, restricted_to,
+};
 use crate::http::tenancy::Tenancy;
-use crate::models::{Activity, ContactSource, Customer, DocumentType, Order, PaymentStatus, Permission};
+use crate::models::{Activity, AuditEntity, ContactSource, Customer, DocumentType, Order, PaymentStatus, Permission};
 
 #[laravel::query]
 pub struct CustomerFilters {
@@ -248,6 +250,7 @@ pub async fn update(
         invalid!(first_name => "Ingresa los nombres y apellidos.");
     }
 
+    let previous_owner = customer.assigned_user_id;
     let mut customer = customer;
     update!(customer {
         first_name: next.first_name,
@@ -259,6 +262,13 @@ pub async fn update(
         notes: next.notes,
         assigned_user_id: next.assigned_user_id,
     })
+    .await?;
+    audit_reassignment(
+        &tenancy,
+        (AuditEntity::Customer, customer.id),
+        previous_owner,
+        customer.assigned_user_id,
+    )
     .await?;
 
     Ok(Json(detail(customer.id).await?))

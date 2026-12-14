@@ -6,7 +6,9 @@ use serde::Serialize;
 
 use super::product_variants::VariantResource;
 use crate::http::tenancy::Tenancy;
-use crate::models::{InventoryMovement, MovementType, Permission, Product, ProductVariant, StockChange};
+use crate::models::{
+    AuditAction, AuditEntity, InventoryMovement, MovementType, Permission, Product, ProductVariant, StockChange,
+};
 
 #[laravel::query]
 pub struct MovementFilters {
@@ -118,6 +120,17 @@ pub async fn store(
         },
     )
     .await?;
+    tenancy
+        .audit(
+            AuditAction::StockAdjusted,
+            (AuditEntity::ProductVariant, product_variant.id),
+            serde_json::json!({
+                "movement_type": input.movement_type,
+                "quantity": input.quantity,
+                "notes": input.notes,
+            }),
+        )
+        .await?;
 
     let movement = InventoryMovement::query()
         .with(InventoryMovement::author)

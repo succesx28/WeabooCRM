@@ -1,6 +1,8 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { type ReactNode, useState } from 'react';
 
+import { OrderDocuments } from '@/components/billing/OrderDocuments';
+import { RelatedTasks } from '@/components/tasks/Tasks';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -19,6 +21,7 @@ import {
     payment_status_labels,
     payment_status_tones,
 } from '@/lib/labels';
+import type { SharedProps } from '@/types';
 import type { OrderDetail, OrderStatus } from '@/types/store';
 
 interface Props {
@@ -37,6 +40,7 @@ const document_labels: Record<OrderDetail['billing_document_type'], string> = {
 export default function OrderShow({ order_id, order_number, can_manage }: Props) {
     const url = `/panel/api/orders/${order_id}`;
     const { data: order, error, reload, replace } = useJsonResource<OrderDetail>(url);
+    const sees_tasks = usePage<SharedProps>().props.auth?.permissions.includes('view_tasks') ?? false;
 
     return (
         <PanelLayout
@@ -191,6 +195,22 @@ export default function OrderShow({ order_id, order_number, can_manage }: Props)
                                 {order.customer_notes && <Item label="Observaciones">{order.customer_notes}</Item>}
                             </dl>
                         </Card>
+
+                        <OrderDocuments
+                            order_id={order.id}
+                            order_status={order.status}
+                            receipt_type={order.receipt_type}
+                            can_manage={can_manage}
+                        />
+
+                        {sees_tasks && (
+                            <Card title="Tareas">
+                                <RelatedTasks
+                                    related={{ type: 'order', id: order.id }}
+                                    empty_text="No hay tareas sobre este pedido."
+                                />
+                            </Card>
+                        )}
 
                         <Card title="Historial">
                             {order.history.length === 0 && (

@@ -81,7 +81,7 @@ pub async fn show(tenant: Tenant, product: Product) -> laravel::Result<Page> {
     Ok(inertia::render(
         "store/Product",
         props! {
-            store => props! { name => tenant.name, slug => tenant.slug },
+            store => super::store_summary(&tenant).await?,
             product => StoreProductDetail {
                 name: product.name,
                 slug: product.slug,

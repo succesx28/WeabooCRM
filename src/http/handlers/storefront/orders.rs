@@ -164,7 +164,8 @@ pub async fn store(
     let (document_type, document_number, billing_name) = billing_identity(&input)?;
     let delivery = &input.delivery;
 
-    if !delivery_dates()?.contains(&delivery.date) {
+    let (rules, dates) = delivery_dates(&tenant).await?;
+    if !dates.contains(&delivery.date) {
         invalid!("delivery.date" => "Elige una de las fechas de entrega disponibles.");
     }
 
@@ -196,10 +197,18 @@ pub async fn store(
             .first()
             .await?;
 
+        let (time_start, time_end) = delivery.slot.window();
+        // Checked under the store's lock, so two customers never take the last place together.
+        if !rules.has_room(tenant.id, delivery.date, time_start).await? {
+            invalid!("delivery.slot" => "Ese horario ya está completo. Elige otro horario o fecha.");
+        }
+
         let lines = priced_lines(&tenant, cart.id).await?;
         let subtotal: Decimal = lines.iter().map(|line| line.line_total.clone()).sum();
+        let shipping_total = rules.shipping_for(&subtotal);
+        let grand_total = subtotal.clone() + shipping_total.clone();
 
-        if subtotal != input.expected_total {
+        if grand_total != input.expected_total {
             invalid!(expected_total => "Los precios de tu carrito cambiaron. Revísalo antes de confirmar.");
         }
 
@@ -227,8 +236,8 @@ pub async fn store(
             subtotal: subtotal.clone(),
             discount_total: zero.clone(),
             tax_total: zero.clone(),
-            shipping_total: zero.clone(),
-            grand_total: subtotal,
+            shipping_total,
+            grand_total,
             currency: "PEN",
             customer_notes: input.notes.as_deref(),
             reservation_expires_at,
@@ -263,7 +272,6 @@ pub async fn store(
         let reserved: Vec<(u64, i32)> = lines.iter().map(|line| (line.variant.id, line.quantity)).collect();
         order.reserve_stock(&reserved).await?;
 
-        let (time_start, time_end) = delivery.slot.window();
         create!(Delivery {
             order_id: order.id,
             delivery_date: delivery.date,

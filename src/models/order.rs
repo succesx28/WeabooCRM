@@ -376,4 +376,102 @@ pub struct Delivery {
 
     #[belongs_to]
     pub order: BelongsTo<Order>,
+    #[belongs_to(foreign_key = "assigned_operator_id")]
+    pub operator: BelongsTo<Option<User>>,
+}
+
+/// A store's delivery rules as saved in the panel. Read them through `DeliveryRules`, which falls
+/// back to the defaults while a store hasn't saved any.
+#[model]
+pub struct DeliverySettings {
+    pub id: u64,
+    pub tenant_id: u64,
+    #[default]
+    pub min_days_ahead: i32,
+    #[default]
+    pub max_days_ahead: i32,
+    #[default]
+    pub closed_weekdays: db::Json<Vec<i8>>,
+    pub slot_capacity: Option<i32>,
+    #[default]
+    pub shipping_cost: Decimal,
+    pub free_shipping_from: Option<Decimal>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct DeliveryRules {
+    pub min_days_ahead: i32,
+    pub max_days_ahead: i32,
+    pub closed_weekdays: Vec<i8>,
+    pub slot_capacity: Option<i32>,
+    pub shipping_cost: Decimal,
+    pub free_shipping_from: Option<Decimal>,
+}
+
+impl Default for DeliveryRules {
+    fn default() -> Self {
+        Self {
+            min_days_ahead: 1,
+            max_days_ahead: 14,
+            closed_weekdays: Vec::new(),
+            slot_capacity: None,
+            shipping_cost: Decimal::from(0),
+            free_shipping_from: None,
+        }
+    }
+}
+
+impl DeliveryRules {
+    pub async fn of(tenant_id: u64) -> laravel::Result<Self> {
+        let settings = DeliverySettings::query()
+            .filter(DeliverySettings::tenant_id.eq(tenant_id))
+            .first()
+            .await?;
+
+        Ok(settings.map_or_else(Self::default, |settings| Self {
+            min_days_ahead: settings.min_days_ahead,
+            max_days_ahead: settings.max_days_ahead,
+            closed_weekdays: settings.closed_weekdays.0,
+            slot_capacity: settings.slot_capacity,
+            shipping_cost: settings.shipping_cost,
+            free_shipping_from: settings.free_shipping_from,
+        }))
+    }
+
+    /// The days a customer may pick, counted from `today` in Lima, skipping the closed weekdays.
+    pub fn dates(&self, today: Date) -> Vec<Date> {
+        use laravel::time::ToSpan;
+
+        (self.min_days_ahead..=self.max_days_ahead)
+            .map(|days| today.saturating_add(i64::from(days).days()))
+            .filter(|date| !self.closed_weekdays.contains(&date.weekday().to_monday_one_offset()))
+            .collect()
+    }
+
+    pub fn shipping_for(&self, subtotal: &Decimal) -> Decimal {
+        match &self.free_shipping_from {
+            Some(threshold) if subtotal >= threshold => Decimal::from(0),
+            _ => self.shipping_cost.clone(),
+        }
+    }
+
+    /// Whether another order still fits in this date's time window. Cancelled orders free their place.
+    pub async fn has_room(&self, tenant_id: u64, date: Date, time_start: &str) -> laravel::Result<bool> {
+        let Some(capacity) = self.slot_capacity else {
+            return Ok(true);
+        };
+        let taken = Delivery::query()
+            .filter(Delivery::delivery_date.eq(date) & Delivery::delivery_time_start.eq(time_start))
+            .has_where(
+                Delivery::order,
+                Order::tenant_id.eq(tenant_id)
+                    & Order::status.is_not_in([OrderStatus::Cancelled, OrderStatus::Refunded]),
+            )
+            .count()
+            .await?;
+
+        Ok(taken < u64::try_from(capacity).unwrap_or_default())
+    }
 }

@@ -15,7 +15,7 @@ use crate::models::{
     Category, InventoryMovement, MovementType, Permission, Product, ProductImage, ProductVariant, StockChange,
 };
 
-const DEFAULT_VARIANT: &str = "Estándar";
+pub const DEFAULT_VARIANT: &str = "Estándar";
 
 #[laravel::query]
 pub struct ProductFilters {

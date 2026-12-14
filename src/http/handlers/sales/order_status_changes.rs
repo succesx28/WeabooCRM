@@ -5,7 +5,7 @@ use laravel::validation::invalid;
 
 use super::orders::{OrderDetail, detail};
 use crate::http::tenancy::Tenancy;
-use crate::models::{Delivery, DeliveryStatus, Order, OrderStatus, Permission};
+use crate::models::{AuditAction, AuditEntity, Delivery, DeliveryStatus, Order, OrderStatus, Permission};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -68,6 +68,19 @@ pub async fn store(
         })
         .await?;
     }
+
+    tenancy
+        .audit(
+            AuditAction::OrderStatusChanged,
+            (AuditEntity::Order, order.id),
+            serde_json::json!({
+                "order_number": order.order_number,
+                "from": order.status,
+                "to": input.status,
+                "comment": comment,
+            }),
+        )
+        .await?;
 
     Ok(Json(detail(order.id).await?))
 }

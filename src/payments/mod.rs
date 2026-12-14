@@ -10,7 +10,9 @@ use laravel::validation::invalid;
 use serde_json::Value;
 
 use crate::mail::OrderPaid;
-use crate::models::{Order, OrderStatus, OrderStatusChange, Payment, PaymentStatus};
+use crate::models::{
+    AuditAction, AuditEntity, AuditLog, Order, OrderStatus, OrderStatusChange, Payment, PaymentStatus,
+};
 
 const PROVIDER: &str = "culqi";
 
@@ -253,6 +255,19 @@ pub async fn settle(charge: ConfirmedCharge, payment_id: Option<u64>) -> laravel
             payment_status: PaymentStatus::Paid,
             reservation_expires_at: None::<Timestamp>,
         })
+        .await?;
+        AuditLog::record(
+            order.tenant_id,
+            None,
+            AuditAction::OrderPaid,
+            (AuditEntity::Order, order.id),
+            serde_json::json!({
+                "order_number": order.order_number,
+                "provider": PROVIDER,
+                "charge_id": charge.id,
+                "amount": order.grand_total,
+            }),
+        )
         .await?;
 
         if order.status == OrderStatus::PendingPayment {

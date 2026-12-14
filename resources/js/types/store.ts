@@ -155,3 +155,27 @@ export interface OrderDetail {
     }[];
     next_statuses: OrderStatus[];
 }
+
+export interface DeliveryListItem {
+    id: number;
+    order_id: number;
+    order_number: string;
+    order_status: OrderStatus;
+    delivery_date: string;
+    delivery_time_start: string;
+    delivery_time_end: string;
+    recipient_name: string;
+    recipient_phone: string;
+    address_text: string;
+    reference: string | null;
+    district: string;
+    latitude: string | null;
+    longitude: string | null;
+    google_maps_url: string | null;
+    delivery_status: DeliveryStatus;
+    delivery_notes: string | null;
+    customer_notes: string | null;
+    operator: { id: number; name: string } | null;
+    items: { name: string; quantity: number }[];
+    updated_at: string;
+}

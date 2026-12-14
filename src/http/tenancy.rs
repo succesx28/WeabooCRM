@@ -4,7 +4,7 @@ use laravel::axum::http::request::Parts;
 use laravel::db::Builder;
 use laravel::prelude::*;
 
-use crate::models::{Membership, Permission, Role, Tenant, User};
+use crate::models::{AuditAction, AuditEntity, AuditLog, Membership, Permission, Role, Tenant, User};
 
 const SESSION_KEY: &str = "tenant_id";
 
@@ -40,6 +40,16 @@ impl Tenancy {
         }
 
         Err(laravel::abort_with(403, "No tienes permiso para realizar esta acción."))
+    }
+
+    /// Writes what the user just did to the tenant's audit trail.
+    pub async fn audit(
+        &self,
+        action: AuditAction,
+        entity: (AuditEntity, u64),
+        metadata: serde_json::Value,
+    ) -> laravel::Result<()> {
+        AuditLog::record(self.tenant_id(), Some(self.user.id), action, entity, metadata).await
     }
 
     /// Answers 404 for a record of another tenant, so its existence never leaks.

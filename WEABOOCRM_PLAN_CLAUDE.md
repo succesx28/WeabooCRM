@@ -1436,11 +1436,11 @@ Decisiones técnicas y pendientes de negocio:
 
 - **Sin reserva de stock todavía.** (Resuelto en la Oleada 4.)
 - **Pedido sin pago en línea**: queda `pending_payment` y el cliente ve "te contactaremos para coordinar el pago" hasta integrar Culqi.
-- **Envío = 0, IGV desglosado = 0, descuentos = 0.** Los precios se muestran con IGV incluido. Costo de envío por zona, desglose de IGV y descuentos son decisiones de negocio pendientes.
-- **Fechas y horarios de entrega fijos en código** (mañana a +14 días, tres franjas, todos los días). Pendiente: configurarlos por empresa (días no laborables, cupos).
+- **~~Envío = 0~~ (configurable desde 2026-12-14), IGV desglosado = 0, descuentos = 0.** Los precios se muestran con IGV incluido. Costo de envío por zona, desglose de IGV y descuentos son decisiones de negocio pendientes.
+- ~~**Fechas y horarios de entrega fijos en código**~~: hecho, reglas por empresa (ver "Entregas y tienda" abajo). Las tres franjas siguen fijas.
 - **Hora en `deliveries` como texto `HH:MM`**, suficiente para franjas.
 - **Mapa interactivo no incluido**: sin clave de Google Maps, se ofrece ubicación del navegador o enlace pegado.
-- **Portada sin WhatsApp, políticas ni términos**: requieren los datos de la empresa (`company_settings`, Oleada 7) o una decisión antes.
+- ~~**Portada sin WhatsApp, políticas ni términos**~~: hecho (ver "Entregas y tienda" abajo); el texto de las políticas lo escribe la empresa.
 - **Los pedidos aún no se ven en el panel**. (Resuelto en la Oleada 4.)
 
 ## Oleada 4 — Pedidos y Culqi
@@ -1515,7 +1515,7 @@ Decisiones técnicas y pendientes de negocio:
 - **Un cliente siempre tiene documento.** Quien aún no lo da se registra como prospecto. Si se prefieren clientes sin documento, hay que cambiar la tabla.
 - **Etapas y estados fijos en código**, no configurables por empresa todavía.
 - **Los clientes de la tienda en línea quedan sin asignar**: solo un administrador los ve hasta que los asigne. ¿Asignación automática (por turnos o a un vendedor fijo)?
-- **Formulario de captura en la landing** (prospectos desde la tienda) no incluido.
+- ~~**Formulario de captura en la landing**~~: hecho (ver "Entregas y tienda" abajo).
 - **Oportunidad ↔ pedido** sin vincular aún: el panel no crea pedidos manuales.
 - Conversaciones de WhatsApp, comprobantes y tareas se sumarán a la ficha en sus oleadas.
 
@@ -1531,6 +1531,24 @@ Decisiones técnicas y pendientes de negocio:
 - Indicadores y filtros.
 
 Pruebas: visibilidad por rol, asignación, cambios de estado, vencimientos y filtros.
+
+### Estado Oleada 6 (2026-12-12)
+
+- [x] Migraciones: `tasks` (estado, prioridad, responsable, creador, vencimiento, completada, vínculo opcional), `task_comments`, `task_activity_logs` (acción + JSON con antes/después).
+- [x] Permisos: `view_tasks` (todos los roles, incluido el repartidor) y `manage_tasks` (admin, super_admin). Cada uno ve las tareas que creó o le asignaron; los administradores ven todas, crean para otros y reasignan. Una tarea ajena responde 404.
+- [x] El responsable avanza el estado y comenta; editar título, detalle, prioridad o vencimiento y eliminar es solo para quien la creó o un administrador. Solo se asigna a miembros activos de la empresa.
+- [x] Vínculo con cliente, prospecto, oportunidad o pedido: solo con registros que el creador puede ver (mismo criterio del CRM; pedidos requieren `view_orders`).
+- [x] Historial: creación, cambios de estado, reasignación (con nombres), prioridad, vencimiento, edición y comentarios. "Hecha" fija `completed_at`; reabrirla lo limpia.
+- [x] Tablero `/panel/tareas`: columnas por estado (canceladas opcional), cada una con su propia petición; filtros por alcance (asignadas/creadas por mí), prioridad, vencimiento (vencidas, hoy, próximos 7 días, sin fecha), búsqueda y responsable. Contadores (pendientes, vencidas, completadas esta semana) y carga de trabajo por persona para administradores.
+- [x] Ficha de tarea con edición, cambio de estado, comentarios, historial y borrado con confirmación en dos pasos. Pestaña "Tareas" en la ficha del cliente y widget en el dashboard.
+- [x] 95 pruebas pasan. Mutaciones verificadas (sin restricción de visibilidad, sin control de vínculos): las pruebas fallan.
+- [x] Probado en el navegador: alta con vencimiento en hora de Lima, contadores y carga de trabajo, mover de columna, comentario, historial y tarea desde la ficha del cliente, sin errores de consola.
+
+Decisiones y pendientes:
+
+- **Sin notificaciones** al asignar o al vencer (correo o en el panel). ¿Se quieren?
+- La semana de "completadas esta semana" empieza el lunes (hora de Lima).
+- ~~Vincular tareas desde prospectos y pedidos~~: hecho. Desde la tarjeta de oportunidad aún no (el tablero es angosto); se hace desde la ficha del cliente.
 
 ## Oleada 7 — Facturación electrónica y remisión
 
@@ -1549,6 +1567,70 @@ Pruebas: validaciones fiscales, numeración concurrente, aceptación, rechazo, t
 
 No habilitar emisión de producción hasta que el negocio/proveedor confirme configuración tributaria y credenciales.
 
+### Estado Oleada 7 — parte sin proveedor (2026-12-12)
+
+- [x] Migraciones: `company_settings` (una por empresa), `document_series` (serie y siguiente correlativo por tipo), `sales_documents` (número único por empresa/tipo/serie/correlativo, snapshot JSON de emisor/receptor/líneas, columnas SUNAT y de anulación).
+- [x] Permiso `manage_company` (admin, super_admin). Página `/panel/empresa`: razón social, nombre comercial, RUC validado con dígito verificador, domicilio fiscal, ubigeo, régimen, tasa de IGV (por defecto 18, a confirmar con el contador), proveedor "pendiente".
+- [x] Series con formato SUNAT: facturas F###, boletas B###, guías T###; serie interna de 1 a 4 caracteres. Se activan/desactivan, el correlativo nunca retrocede; se puede fijar el primer número al crearla.
+- [x] Nota interna de despacho desde el pedido (pagado y no cancelado): número tomado con bloqueo de la serie, idempotente (reintentar devuelve la misma nota), anulación con motivo y autor que conserva el número. Vista imprimible `/panel/documentos/{id}` con la leyenda de que no es comprobante ni guía.
+- [x] Boleta, factura y guía electrónica rechazan la emisión hasta integrar el proveedor.
+- [x] 101 pruebas pasan. Nota: el cliente de pruebas parece atender las peticiones simultáneas en serie, así que la prueba de numeración concurrente comprueba la secuencia y que la base rechaza números repetidos (índice único), no la carrera en sí.
+- [x] Probado en el navegador: RUC inválido rechazado, datos y serie guardados, sección "Documentos" en el pedido.
+
+Pendiente de decisiones del negocio: proveedor OSE/PSE y credenciales de prueba, régimen e IGV confirmados por el contador, series reales, si se emitirán guías de remisión, y si la boleta/factura se emite automáticamente al pagar o manualmente.
+
+### Estado Oleada 7 — Nubefact (2026-12-12)
+
+Decisión del negocio: proveedor **Nubefact**, con boleta, factura y guía de remisión; emisión manual desde el pedido.
+
+- [x] Formato tomado de los archivos oficiales de Nubefact (ejemplos JSON y muestra PHP): POST a la RUTA con `Authorization: Token token="…"`; operaciones `generar_comprobante`, `consultar_comprobante`, `generar_guia`, `consultar_guia`; respuesta con `errors` o con `aceptada_por_sunat`, `enlace`, `sunat_*` y los ZIP en base64.
+- [x] RUTA y TOKEN por empresa (`/panel/empresa`), TOKEN cifrado con la clave de la app y nunca devuelto. Mientras `NUBEFACT_PRODUCTION_ENABLED=false` solo se acepta `demo.nubefact.com`.
+- [x] Boleta (pedido con boleta) y factura (pedido con factura y RUC; no en Nuevo RUS). Precios con IGV incluido: valor e IGV por línea con la tasa de la empresa; el envío va como servicio (ZZ). Un pedido tiene una sola boleta o factura vigente.
+- [x] Guía de remisión remitente, motivo venta: transporte privado (conductor, licencia, placa) o público (RUC y razón social del transportista), peso, bultos, fecha de inicio, ubigeo y dirección de partida (domicilio fiscal) y de llegada.
+- [x] Estados: pendiente, aceptado (solo si Nubefact dice `aceptada_por_sunat`), rechazado (códigos SUNAT 2000–3999, libera el pedido para un nuevo comprobante con otro número), error (se corrige y se reintenta). Sin respuesta queda pendiente y el programador consulta cada 5 minutos. Reintentar consulta primero y reenvía con la misma serie y número: nunca duplica.
+- [x] XML, PDF y CDR guardados en disco privado cuando Nubefact los envía; descarga con permiso; enlace a la representación de Nubefact.
+- [x] 108 pruebas pasan (7 nuevas con Nubefact simulado; mutaciones sobre aceptación y reintento detectadas).
+
+Pendiente:
+
+- Probar contra la cuenta demo real de Nubefact (falta la RUTA y el TOKEN de demo). El formato de respuesta de las guías y de un rechazo no está documentado en los ejemplos: se verificará con la cuenta demo.
+- ~~Anulaciones y notas de crédito~~: hechas (ver "Correcciones de comprobantes" abajo).
+- El IGV se calcula sobre precios que ya lo incluyen; los productos exonerados o inafectos no se distinguen todavía.
+- El régimen tributario lo define el contador; con Nuevo RUS no se emiten facturas.
+
+### Estado Oleada 9 — Reportes, auditoría y endurecimiento (2026-12-12)
+
+La Oleada 8 (WhatsApp) espera la cuenta de WhatsApp Business de Meta; se adelantó la 9.
+
+- [x] Reportes (`/panel/reportes`, permiso `view_reports`, solo administradores): resumen (ventas cobradas, pedidos pagados, ticket promedio, clientes nuevos, pedidos por estado), ventas por día con días en cero, productos más vendidos y mejores clientes. Cada tarjeta tiene su propio endpoint. Venta = pedido con pago confirmado, por fecha del pedido en hora de Lima. Periodo validado, máximo un año.
+- [x] Dashboard: tarjeta "Ventas cobradas" (hoy y mes) solo para quien ve reportes; el vendedor sigue viendo solo lo suyo.
+- [x] Auditoría (`audit_logs` por empresa, `/panel/auditoria`, permiso `view_audit_log`): cambio de estado de pedido, pago confirmado por Culqi, emisión y anulación de documentos, alta, cambio de rol y activación de usuarios, movimientos de stock, reasignaciones (tareas, prospectos, clientes, oportunidades), datos tributarios y credenciales de Nubefact (nunca el TOKEN, solo si cambió). Guarda usuario e IP; listado paginado con filtros.
+- [x] Índices nuevos para reportes: pedidos (empresa, estado de pago, fecha), (empresa, fecha); clientes y prospectos (empresa, fecha).
+- [x] Paginación: todos los listados limitan `per_page` a 100 (un valor mayor vuelve al valor por defecto).
+- [x] Revisión de seguridad: login con límite de 5 intentos por minuto, cabeceras de seguridad y CSRF del framework, archivos de SUNAT en disco privado con permiso, imágenes validadas (tipo y 4 MB), webhooks y tienda con límites de peticiones. Nuevo: `TRUSTED_PROXIES` para que la IP real llegue al login y a la auditoría detrás de nginx.
+- [x] Respaldos: `scripts/backup.sh` (MySQL consistente + `storage/app`, rotación) y `scripts/restore.sh` (no sobrescribe una base con datos). Probados en local: respaldo y restauración con las 35 tablas y los mismos conteos.
+- [x] Guía de despliegue: `docs/deployment.md` (compilación, variables, systemd, cola, cron del scheduler, nginx/HTTPS, Culqi y Nubefact a producción, respaldos y lista de verificación).
+- [x] 113 pruebas pasan (5 nuevas); mutaciones sobre el filtro de pagados y la acción auditada detectadas. Clippy, lint y build limpios. Probado en el navegador: reportes con datos, tooltip del gráfico, dashboard y auditoría sin errores de consola.
+
+Pendiente:
+
+- ~~Exportar reportes a Excel/CSV~~: hecho (CSV de ventas cobradas).
+- Política de retención de la auditoría (hoy se conserva todo): decisión del negocio.
+
+### Correcciones de comprobantes y exportación (2026-12-12)
+
+- [x] Comunicación de baja de boletas y facturas aceptadas: `generar_anulacion` y `consultar_anulacion` según los ejemplos oficiales de Nubefact. El comprobante solo queda anulado cuando Nubefact dice que SUNAT aceptó la baja; mientras tanto sigue vigente y el programador consulta cada 5 minutos. Baja rechazada o con error se muestra con el mensaje y se puede reintentar.
+- [x] Nota de crédito electrónica (tipo 3) por el total: motivos 01 anulación de la operación, 02 error en el RUC (solo facturas) y 06 devolución total, con `documento_que_se_modifica_*` como en el ejemplo oficial. Serie propia que empieza con B (corrige boletas) o F (corrige facturas). Una por comprobante; libera el pedido para emitir uno nuevo.
+- [x] Solo se corrige un comprobante aceptado por SUNAT; nunca baja y nota de crédito a la vez. Ambas acciones quedan en la auditoría.
+- [x] Exportación CSV de ventas cobradas del periodo (`/panel/api/reports/sales-export`), con BOM para Excel y celdas que empiezan con `=`, `+`, `-` o `@` neutralizadas.
+- [x] 117 pruebas pasan (4 nuevas); mutaciones sobre "solo aceptados" y "la nota libera el pedido" detectadas.
+
+Pendiente:
+
+- Verificar con la cuenta demo de Nubefact el formato de la respuesta de `generar_anulacion`/`consultar_anulacion` (los ejemplos solo muestran la petición).
+- Plazos de SUNAT para la baja: no se validan en el sistema; Nubefact/SUNAT rechazan la baja fuera de plazo y se ofrece la nota de crédito.
+- Notas de crédito parciales (descuentos, devolución por ítem) y notas de débito.
+
 ## Oleada 8 — WhatsApp Inbox
 
 - Configuración de Meta.
@@ -1563,6 +1645,74 @@ No habilitar emisión de producción hasta que el negocio/proveedor confirme con
 - Vinculación con pedidos y oportunidades.
 
 Pruebas: firma, webhook repetido, mensajes entrantes/salientes, errores de proveedor, asignación y permisos.
+
+### Estado Oleada 8 — WhatsApp sin credenciales reales (2026-12-13)
+
+Hecha con la documentación oficial de la WhatsApp Cloud API (webhooks, firma, envío y estados) y Meta simulado en las pruebas. Falta probarla con una cuenta real de Meta.
+
+- [x] Tablas `whatsapp_accounts` (una por empresa; token cifrado con `APP_KEY`), `conversations`, `whatsapp_messages` y `whatsapp_webhook_events` (global, como los eventos de Culqi).
+- [x] Configuración: `WHATSAPP_APP_SECRET` y `WHATSAPP_VERIFY_TOKEN` en el servidor (son de la app de Meta, compartidos por todas las tiendas) y `WHATSAPP_GRAPH_VERSION` (v27.0, la del ejemplo oficial). Cada tienda guarda su Phone number ID y token en `/panel/configuracion/whatsapp` (permiso `manage_company`). Un número no se puede conectar a dos empresas. El token nunca se muestra ni llega a la auditoría.
+- [x] Webhook `/api/whatsapp/webhook`: GET responde `hub.challenge` solo con el verify token correcto; POST exige `X-Hub-Signature-256` (HMAC-SHA256 del cuerpo exacto con el App Secret, comparación en tiempo constante). El aviso se guarda antes de procesarse; uno repetido (mismo cuerpo) no se reprocesa y uno fallido responde 503 para que Meta lo reintente. El número (`phone_number_id`) decide la tienda.
+- [x] Mensajes entrantes: una conversación por contacto y número; cada mensaje se guarda una vez (por su `wamid`). Texto completo; fotos, videos y documentos con su texto; los archivos aún no se descargan. Si exactamente un cliente tiene ese teléfono o WhatsApp, se vincula solo.
+- [x] Estados de entrega (enviado, entregado, leído, fallido) solo avanzan: un aviso tardío no retrocede el estado y un fallo guarda el motivo de Meta.
+- [x] Respuestas de texto dentro de las 24 horas desde el último mensaje del cliente; fuera de ellas se bloquea (las plantillas no están hechas). Si Meta rechaza o no responde, el mensaje queda como "No enviado" con el motivo. Nunca se responde solo.
+- [x] Visibilidad: con `view_crm`, el vendedor ve las conversaciones suyas y las sin asignar; al responder una sin asignar, la toma. `manage_crm` ve todas y reasigna (queda en la auditoría). Estados abierta, pendiente y cerrada; un mensaje nuevo la reabre. Vinculación con cliente, pedido y oportunidad, validada por empresa y cartera.
+- [x] Inbox `/panel/whatsapp`: lista con filtros (estado, mías o sin asignar, vendedor, búsqueda), historial con "Ver mensajes anteriores", marca de leídos, respuesta y vínculos. Contador de no leídos en el menú.
+- [x] Tiempo real: polling (lista cada 10 s, conversación abierta cada 5 s, menú cada 30 s, solo con la pestaña visible). El broadcasting del framework necesita un servidor Reverb aparte; se dejó para después, como pide la sección 13.
+- [x] 134 pruebas pasan (13 de integración y 4 unitarias nuevas). Mutaciones detectadas: firma ignorada, estados que retroceden y vendedor que ve conversaciones ajenas. Clippy, lint y build limpios. Probado en el navegador con avisos firmados locales: configuración, inbox, vínculo automático con el cliente y llegada de mensajes por polling, sin errores de consola (los datos de prueba se borraron después).
+
+Pendiente:
+
+- Probar con la cuenta real de Meta: verificación del webhook, recepción, envío y estados.
+- Plantillas aprobadas para escribir fuera de las 24 horas y para mensajes que inicia la tienda.
+- ~~Descargar y mostrar fotos, audios y documentos~~: hecho (ver abajo). Falta enviar archivos.
+- ~~Mostrar las conversaciones en la ficha del cliente~~: hecho (ver abajo).
+- Contactos que Meta identifica solo por BSUID, sin número: hoy se ignoran.
+- WebSockets (Reverb) en lugar de polling, si se decide desplegar ese servidor.
+- Retención de mensajes y avisos guardados: decisión del negocio, junto con la de la auditoría.
+
+### Cliente desde la conversación y pestaña WhatsApp (2026-12-13)
+
+- [x] "Registrar como cliente" en una conversación sin cliente: documento, nombres (precargados con el nombre del perfil de WhatsApp) y correo opcional. El cliente queda con el WhatsApp del contacto, origen WhatsApp, y se vincula a la conversación en la misma transacción. Responsable: el vendedor que lo registra, o quien atiende la conversación si lo registra un administrador. No se registra si la conversación ya tiene cliente (bloqueo de fila contra dos clics) ni con un documento repetido.
+- [x] Ficha del cliente: pestaña "WhatsApp" con sus conversaciones (endpoint propio, paginado); cada una abre el inbox en esa conversación (`/panel/whatsapp?conversation=ID`, enlace directo, no filtro).
+- [x] 135 pruebas pasan (1 nueva); mutaciones detectadas: registrar sobre una conversación ya vinculada y cliente del vendedor sin dueño. Clippy, lint y build limpios. Probado en el navegador con un aviso firmado local: enlace directo, registro, vínculo y pestaña del cliente sin errores de consola (datos de prueba borrados).
+
+
+### Archivos de WhatsApp (2026-12-14)
+
+La documentación de Meta no cargaba (error 500); el flujo se confirmó con los extractos oficiales que da el buscador y los tipos del SDK oficial de WhatsApp: `GET /{versión}/{media_id}?phone_number_id=…` con el token devuelve `url`, `mime_type`, `sha256`, `file_size` e `id`; la `url` dura 5 minutos y se descarga con el mismo token; Meta guarda el archivo 7 días.
+
+- [x] Al llegar una foto, audio, video, documento o sticker se guardan su id, tipo y nombre de archivo, y queda "pendiente".
+- [x] El programador (`download-whatsapp-media`, cada minuto, 20 por vez) descarga los pendientes al disco privado (`whatsapp/{empresa}/{conversación}/{mensaje}.ext`). Hasta 5 intentos; después, o si pesa más de 100 MB, queda "no se pudo descargar" con el motivo de Meta.
+- [x] `/panel/api/whatsapp-messages/{id}/media` sirve el archivo solo a quien puede ver la conversación (misma empresa y cartera). Tipos con extensión conocida; el resto se entrega sin tipo ejecutable y con `nosniff`.
+- [x] Inbox: la foto y el sticker se ven en la conversación (clic para abrir), el audio y el video con reproductor, y el documento como enlace con su nombre. Mientras se descarga dice "descargando…"; si falla, el motivo.
+- [x] 137 pruebas pasan (2 nuevas, con Meta y el disco simulados); mutaciones detectadas: archivo servido a otra empresa y descarga que nunca se abandona. Probado en el navegador con archivos locales: foto, PDF y aviso de fallo, sin errores de consola (datos de prueba borrados).
+
+Pendiente:
+
+- Enviar archivos desde el panel.
+- Verificar con la cuenta real de Meta la descarga (cabeceras y redirecciones de la URL del archivo).
+- Política de retención de los archivos, junto con la de mensajes y auditoría.
+
+### Entregas y tienda (2026-12-14)
+
+- [x] Permiso `view_deliveries` (super_admin, admin, repartidor). Página `/panel/entregas` con tarjetas pensadas para el celular: fecha y franja, quién recibe (teléfono con enlace para llamar), dirección, referencia, enlace al mapa, productos, nota del cliente y última novedad. Filtros por fecha (hoy por defecto), estado y repartidor, sin tocar la URL.
+- [x] Solo aparecen pedidos pagados (de pagado a entregado). El repartidor ve únicamente las entregas que le asignan; quien gestiona pedidos ve todas, asigna repartidor y reprograma fecha y franja (queda en la auditoría como "Entrega programada").
+- [x] El repartidor informa: "Salí a entregar" (pedido listo → en camino), "Entregado" (→ entregado) y "No se pudo entregar" con motivo obligatorio (el pedido vuelve a "listo para entrega" para reprogramarlo; el motivo queda en el historial).
+- [x] Dashboard: tarjeta "Entregas de hoy" por estado, solo lo propio para el repartidor.
+- [x] Reglas de entrega por empresa (`delivery_settings`, botón "Reglas de entrega" para quien administra la empresa): anticipación mínima, hasta cuántos días adelante, días sin entregas, pedidos por franja (cupo) y costo de envío con envío gratis desde un monto. Sin reglas guardadas se mantiene lo anterior (mañana a +14 días, sin cupo, envío 0).
+- [x] Checkout: fechas según las reglas, franjas llenas deshabilitadas ("completo", consulta `/tienda/{slug}/api/horarios-de-entrega`), envío y total mostrados; el servidor recalcula el envío y revisa el cupo bajo el bloqueo de la tienda, así que el total cobrado por Culqi y el comprobante (envío como servicio) coinciden.
+- [x] Perfil público de la tienda (`store_profiles`, tarjeta "Tienda en línea" en `/panel/empresa`): teléfono, correo, WhatsApp (enlace wa.me), dirección, horario, términos y política de privacidad. Pie de la tienda con razón social y RUC (de los datos tributarios), contacto y enlaces a `/tienda/{slug}/terminos` y `/privacidad` (404 si están vacíos).
+- [x] Formulario "¿Buscas algo que no ves aquí?" en el catálogo: nombre, teléfono o correo, mensaje y aceptación obligatoria del uso de datos. Crea un prospecto "Consulta web" con origen web, sin asignar. Límite de 5 por minuto y campo trampa contra bots.
+- [x] Tareas vinculadas desde la ficha del prospecto y del pedido (además del cliente).
+- [x] 144 pruebas pasan (8 nuevas). Mutaciones detectadas: repartidor viendo entregas ajenas, salida sin pedido listo, campo trampa, cupo por franja y envío gratis.
+- [x] Probado en el navegador: reglas guardadas, domingo excluido, envío S/ 10 sumado, franja llena deshabilitada, programación, flujo completo del repartidor (salir, no se pudo, salir, entregado), pie con WhatsApp, contacto con validaciones y prospecto creado, tareas en el pedido. Sin errores de consola. Datos de prueba borrados.
+
+Pendiente:
+
+- Decidir costo de envío por distrito o zona (hoy es uno solo para toda la tienda) y si las franjas deben ser configurables.
+- Texto real de términos y política de privacidad (Ley 29733): lo redacta la empresa o su asesor legal.
+- Avisar al vendedor cuando entra un prospecto web (hoy solo lo ve un administrador hasta asignarlo).
 
 ## Oleada 9 — Dashboard, reportes y endurecimiento
 

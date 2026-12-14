@@ -7,6 +7,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { usePaginatedResource } from '@/hooks/usePaginatedResource';
+import { ContactForm } from '@/components/store/ContactForm';
 import StoreLayout, { type StoreSummary } from '@/layouts/StoreLayout';
 import { format_money } from '@/lib/format';
 
@@ -110,6 +111,7 @@ export default function Catalog({ store, categories }: Props) {
             )}
 
             <Benefits />
+            <ContactForm store={store} />
         </StoreLayout>
     );
 }

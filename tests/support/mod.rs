@@ -108,3 +108,20 @@ pub async fn place_order(
 
     (placed, body)
 }
+
+/// A placed order for one S/ 120 figure, marked paid as the provider's confirmation would.
+pub async fn paid_order(app: &laravel::Application, tenant: &Tenant) -> laravel::Result<app::models::Order> {
+    use app::models::{Order, OrderStatus, PaymentStatus};
+    use laravel::model::update;
+
+    let (_, variant) = product_in(tenant, "Figura Goku", "120", 10).await?;
+    let (_, placed) = place_order(app, tenant, &variant, 1, "120").await;
+    let mut order = Order::find_or_fail(placed["id"].as_u64().unwrap()).await?;
+    update!(order {
+        status: OrderStatus::Paid,
+        payment_status: PaymentStatus::Paid,
+    })
+    .await?;
+
+    Ok(order)
+}

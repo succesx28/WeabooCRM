@@ -46,6 +46,14 @@ export const delivery_status_labels: Record<DeliveryStatus, string> = {
     failed: 'No se pudo entregar',
 };
 
+export const delivery_status_tones: Record<DeliveryStatus, string> = {
+    pending: 'bg-amber-50 text-amber-700',
+    scheduled: 'bg-sky-50 text-sky-700',
+    on_the_way: 'bg-indigo-50 text-indigo-700',
+    delivered: 'bg-emerald-50 text-emerald-700',
+    failed: 'bg-red-50 text-red-700',
+};
+
 /** Badge colors by how the order is doing: waiting, moving, done or stopped. */
 export const order_status_tones: Record<OrderStatus, string> = {
     pending_payment: 'bg-amber-50 text-amber-700',

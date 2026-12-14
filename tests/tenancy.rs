@@ -77,7 +77,13 @@ async fn the_panel_shares_the_current_tenant_and_permissions(app: Application) -
         .equals("auth.role", "seller")
         .equals(
             "auth.permissions",
-            json!(["view_dashboard", "view_catalog", "view_orders", "view_crm"]),
+            json!([
+                "view_dashboard",
+                "view_catalog",
+                "view_orders",
+                "view_crm",
+                "view_tasks"
+            ]),
         );
 
     Ok(())
